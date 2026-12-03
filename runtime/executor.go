@@ -77,6 +77,10 @@ type ExecutorOutput struct {
 	Decision    *Decision           `json:"decision"`
 	Attachments DecisionAttachments `json:"attachments"`
 	RuleNode    *trace.Node         `json:"trace"`
+	// Contributions summarises the rule's named contributions in declaration
+	// order. It is set only when the rule succeeded and has named
+	// contributions; it is omitted from JSON otherwise.
+	Contributions []ContributionResult `json:"contributions,omitempty"`
 	// Error is set when this rule failed (#143); the decision is then unknown.
 	// It is omitted from JSON for a rule that succeeded.
 	Error *RuleError `json:"error,omitempty"`
@@ -415,7 +419,7 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 		return nil, err
 	}
 
-	decision, attachments, ruleNode, err := e.execRule(ctx, ec, namespace, policy, rule)
+	decision, contributions, attachments, ruleNode, err := e.execRule(ctx, ec, namespace, policy, rule)
 	// A reported rule whose whole value is a lambda is that rule's error, with
 	// no decision or attachments, so it is reported as unknown. The check sits
 	// here rather than in execRule because a rule referenced from inside the
@@ -425,40 +429,41 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 	if decision != nil && decision.reported().Value.IsCallable() {
 		err = fmt.Errorf("rule %s: %w", index.RuleFQN(namespace, policy, rule), ErrCallableDecision)
 		ruleNode.SetErr(err)
-		decision, attachments = nil, nil
+		decision, contributions, attachments = nil, nil, nil
 	}
 	if err != nil && decision == nil {
 		decision = DecisionOf(box.Trinary(trinary.Unknown))
 	}
 	return &ExecutorOutput{
-		PolicyName:  policy,
-		Namespace:   namespace,
-		RuleName:    rule,
-		Decision:    decision.reported(),
-		Attachments: attachments,
-		RuleNode:    ruleNode,
+		PolicyName:    policy,
+		Namespace:     namespace,
+		RuleName:      rule,
+		Decision:      decision.reported(),
+		Attachments:   attachments,
+		RuleNode:      ruleNode,
+		Contributions: contributions,
 	}, err
 }
 
-func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, namespace, policy, rule string) (*Decision, DecisionAttachments, *trace.Node, error) {
+func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, namespace, policy, rule string) (*Decision, []ContributionResult, DecisionAttachments, *trace.Node, error) {
 	// Rule entry: a rule reached through another rule, or one ExecPolicy
 	// starts after the deadline, does not begin evaluating (#225).
 	if err := ctx.Err(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	thePolicy, err := e.index.ResolvePolicy(namespace, policy)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	theRule, ok := thePolicy.Rules[rule]
 	if !ok {
-		return nil, nil, nil, xerr.ErrRuleNotFound(index.RuleFQN(namespace, policy, rule))
+		return nil, nil, nil, nil, xerr.ErrRuleNotFound(index.RuleFQN(namespace, policy, rule))
 	}
 
 	// Check for infinite recursion before evaluating the rule
 	if err := ec.PushRefStack(theRule.FQN.String()); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	defer ec.PopRefStack()
 
@@ -479,16 +484,19 @@ func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, names
 		stmt := thePolicy.Facts[name]
 		// validate the value against the type
 		if err := validateValueAgainstTypeRef(ctx, ec, e, thePolicy, fact.value, fact.typeRef, stmt.Span()); err != nil {
-			return nil, nil, nil, &factError{ec: ec, name: stmt.Name, isDefault: fact.isDefault, err: err}
+			return nil, nil, nil, nil, &factError{ec: ec, name: stmt.Name, isDefault: fact.isDefault, err: err}
 		}
 	}
 
-	d, node, err := evaluateRuleOutcome(ctx, ec, e, thePolicy, theRule)
+	// The contributions summary travels beside the decision, not in it: the
+	// trace boxes the decision and an imported decision is rebuilt from its
+	// state and value, and neither carries the summary.
+	d, contributions, node, err := evaluateRuleOutcome(ctx, ec, e, thePolicy, theRule)
 	ruleNode.Attach(node)
 	ruleNode.SetResult(box.Object(d))
 	ruleNode.SetErr(err)
 	if err != nil {
-		return d, nil, ruleNode, err
+		return d, nil, nil, ruleNode, err
 	}
 
 	// Compute attachment values if exported
@@ -508,7 +516,7 @@ func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, names
 				attachmentNode.SetErr(err)
 				ruleNode.Attach(attachmentNode)
 				ruleNode.SetErr(err)
-				return d, attachments, ruleNode, err
+				return d, nil, attachments, ruleNode, err
 			}
 			attachments[attachment.Name] = v
 			attachmentNode.SetResult(v)
@@ -517,7 +525,7 @@ func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, names
 		}
 	}
 
-	return d, attachments, ruleNode, nil
+	return d, contributions, attachments, ruleNode, nil
 }
 
 // loadJSInstance builds a fresh VM and loads the module into it. The instance
@@ -666,10 +674,11 @@ func isContextError(err error) bool {
 	return stdErr.Is(err, context.Canceled) || stdErr.Is(err, context.DeadlineExceeded)
 }
 
-// evaluateRuleOutcome drives rule evaluation and returns (value, node, error).
-// The rule's own guard, body and default come first; its contributions, if
-// any, are then combined in declaration order (see applyContributions).
-func evaluateRuleOutcome(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, r *index.Rule) (*Decision, *trace.Node, error) {
+// evaluateRuleOutcome drives rule evaluation and returns (value, named
+// contributions summary, node, error). The rule's own guard, body and default
+// come first; its contributions, if any, are then combined in declaration
+// order (see applyContributions).
+func evaluateRuleOutcome(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, r *index.Rule) (*Decision, []ContributionResult, *trace.Node, error) {
 	ctx, rn, done := trace.New(ctx, r.Node, "rule", map[string]any{
 		"name": r.Name,
 	})
@@ -677,10 +686,10 @@ func evaluateRuleOutcome(ctx context.Context, ec *ExecutionContext, e *executorI
 
 	d, err := evaluateRuleBase(ctx, ec, e, p, r, rn)
 	if err != nil || len(r.Contributions) == 0 {
-		return d, rn, err
+		return d, nil, rn, err
 	}
-	d, err = applyContributions(ctx, ec, e, p, r, d, rn)
-	return d, rn, err
+	d, summary, err := applyContributions(ctx, ec, e, p, r, d, rn)
+	return d, summary, rn, err
 }
 
 // evaluateRuleBase evaluates the rule's guard, body and default, attaching

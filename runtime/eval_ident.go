@@ -96,7 +96,7 @@ func evalIdent(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p 
 	// contract (non-deterministic rule evaluation). Only rule/policy evaluation may do this.
 	if ec.evalDerive == nil {
 		if r, found := p.Rules[i.Value]; found {
-			decision, _, node, err := exec.execRule(ctx, ec, p.Namespace.FQN.String(), p.Name, r.Name)
+			decision, _, _, node, err := exec.execRule(ctx, ec, p.Namespace.FQN.String(), p.Name, r.Name)
 			n.Attach(node)
 			if err != nil {
 				return box.Undefined(), n.SetErr(err), err

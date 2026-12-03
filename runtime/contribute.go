@@ -14,6 +14,39 @@ import (
 	"github.com/sentrie-sh/sentrie/trinary"
 )
 
+// ContributionOutcome is what happened to one contribution when its rule was
+// evaluated.
+type ContributionOutcome string
+
+const (
+	// ContributionApplied: the guard was absent or true and the body yielded a
+	// value that passed the rule's yield type.
+	ContributionApplied ContributionOutcome = "applied"
+	// ContributionSkippedWhenFalse: the guard was false.
+	ContributionSkippedWhenFalse ContributionOutcome = "skipped_when_false"
+	// ContributionSkippedWhenUnknown: the guard was unknown, undefined or null.
+	ContributionSkippedWhenUnknown ContributionOutcome = "skipped_when_unknown"
+	// ContributionSkippedUndefined: the guard was absent or true and the body
+	// yielded undefined.
+	ContributionSkippedUndefined ContributionOutcome = "skipped_undefined"
+)
+
+// ContributionResult is one named contribution's entry in a rule result's
+// `contributions` summary. Consumers identify the check by its name with the
+// rule's namespace, policy and rule name, so reordering contributions keeps
+// the identity.
+type ContributionResult struct {
+	Name    string              `json:"name"`
+	Outcome ContributionOutcome `json:"outcome"`
+	// ValueIndex is set for an applied contribution to a list rule: the
+	// zero-based position of its value in the final decision value. It is a
+	// pointer so position zero survives omitempty.
+	ValueIndex *int `json:"valueIndex,omitempty"`
+	// State is set for an applied contribution to a boolean or trinary rule:
+	// the value it yielded, encoded like the decision's state.
+	State *trinary.Value `json:"state,omitempty"`
+}
+
 // validateRuleValue checks a value produced by a rule's body or default
 // against the rule's declared type. A rule without a type, and a body that
 // yields undefined, are not checked. An imported decision is checked as the
@@ -44,9 +77,14 @@ func validateRuleValue(ctx context.Context, ec *ExecutionContext, e *executorImp
 //     each contribution's value. A boolean contribution must be true or
 //     false; a skipped base is still unknown.
 //
-// On any error the decision is nil, so ExecRule reports Unknown rather than
-// the base or a partly combined value.
-func applyContributions(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, r *index.Rule, base *Decision, rn *trace.Node) (*Decision, error) {
+// It also returns the summary of the rule's named contributions, one
+// ContributionResult per labelled contribution in declaration order, built
+// from the evaluation results rather than the trace. A rule with no named
+// contributions has a nil summary.
+//
+// On any error the decision and summary are nil, so ExecRule reports Unknown
+// rather than the base or a partly combined value.
+func applyContributions(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, r *index.Rule, base *Decision, rn *trace.Node) (*Decision, []ContributionResult, error) {
 	kind, yieldType := index.ContributionKindOf(r.Node.Type)
 
 	var items []box.Value
@@ -59,27 +97,40 @@ func applyContributions(ctx context.Context, ec *ExecutionContext, e *executorIm
 		}
 	}
 
+	var summary []ContributionResult
 	for i, c := range r.Contributions {
-		val, applied, err := evalContribution(ctx, ec, e, p, i, c, rn)
+		val, outcome, err := evalContribution(ctx, ec, e, p, i, c, rn)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if !applied {
+		result := ContributionResult{Name: c.Name, Outcome: outcome}
+		if outcome != ContributionApplied {
+			if c.Name != "" {
+				summary = append(summary, result)
+			}
 			continue
 		}
 		if err := validateValueAgainstTypeRef(ctx, ec, e, p, val, yieldType, c.Body.Span()); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if kind == index.ContributionList {
+			// The base list and earlier applied contributions, named or not,
+			// occupy the positions before this one.
+			at := len(items)
+			result.ValueIndex = &at
 			items = append(items, val)
-			continue
+		} else {
+			tv, ok := val.TrinaryValue()
+			if !ok {
+				// An imported decision passes the boolean type check by its state.
+				tv, _ = val.DecisionState()
+			}
+			result.State = &tv
+			state = state.Or(tv)
 		}
-		tv, ok := val.TrinaryValue()
-		if !ok {
-			// An imported decision passes the boolean type check by its state.
-			tv, _ = val.DecisionState()
+		if c.Name != "" {
+			summary = append(summary, result)
 		}
-		state = state.Or(tv)
 	}
 
 	var combined box.Value
@@ -95,21 +146,27 @@ func applyContributions(ctx context.Context, ec *ExecutionContext, e *executorIm
 	// unknown, as a boolean rule without contributions does when its guard
 	// does not hold, rather than failing its own type (#144).
 	if kind == index.ContributionBool && state == trinary.Unknown && isBooleanTypeRef(r.Node.Type) {
-		return DecisionOf(combined), nil
+		return DecisionOf(combined), summary, nil
 	}
 	// The combined value must satisfy the whole declared type too (list
 	// constraints such as a maximum length apply to the combined list).
 	if err := validateValueAgainstTypeRef(ctx, ec, e, p, combined, r.Node.Type, r.Span()); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return DecisionOf(combined), nil
+	return DecisionOf(combined), summary, nil
 }
 
 // evalContribution evaluates one contribution's guard and body, attaching a
-// "rule-contribution" trace node to rn. applied is false when the guard does
-// not hold or the body yields undefined.
-func evalContribution(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, i int, c *index.Contribution, rn *trace.Node) (box.Value, bool, error) {
+// "rule-contribution" trace node to rn, and reports its outcome: skipped when
+// the guard is false or unknown (undefined and null guards are unknown) or the
+// body yields undefined, applied otherwise. An applied value is not yet
+// checked against the rule's yield type. The outcome is meaningless when err
+// is set.
+func evalContribution(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, i int, c *index.Contribution, rn *trace.Node) (box.Value, ContributionOutcome, error) {
 	meta := map[string]any{"index": i}
+	if c.Name != "" {
+		meta["name"] = c.Name
+	}
 	ctx, cn, done := trace.New(ctx, c.Node, "rule-contribution", meta)
 	defer done()
 	rn.Attach(cn)
@@ -123,11 +180,16 @@ func evalContribution(ctx context.Context, ec *ExecutionContext, e *executorImpl
 		cn.Attach(wn)
 		if err != nil {
 			cn.SetErr(err)
-			return box.Undefined(), false, err
+			return box.Undefined(), "", err
 		}
-		if !box.TrinaryFrom(cond).IsTrue() {
+		switch box.TrinaryFrom(cond) {
+		case trinary.True:
+		case trinary.False:
 			meta["skipped"] = "when"
-			return box.Undefined(), false, nil
+			return box.Undefined(), ContributionSkippedWhenFalse, nil
+		default:
+			meta["skipped"] = "when"
+			return box.Undefined(), ContributionSkippedWhenUnknown, nil
 		}
 	}
 
@@ -139,12 +201,12 @@ func evalContribution(ctx context.Context, ec *ExecutionContext, e *executorImpl
 	cn.Attach(bn)
 	if err != nil {
 		cn.SetErr(err)
-		return box.Undefined(), false, err
+		return box.Undefined(), "", err
 	}
 	if val.IsUndefined() {
 		meta["skipped"] = "undefined"
-		return val, false, nil
+		return val, ContributionSkippedUndefined, nil
 	}
 	cn.SetResult(val)
-	return val, true, nil
+	return val, ContributionApplied, nil
 }

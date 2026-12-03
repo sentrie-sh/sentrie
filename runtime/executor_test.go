@@ -32,12 +32,12 @@ func (s *RuntimeTestSuite) TestEvaluateRuleOutcomeWhenFalseDefaultBranches() {
 		Default: nil,
 	}
 	ec := NewExecutionContext(p, &executorImpl{})
-	decision, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
+	decision, _, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
 	s.Require().NoError(err)
 	s.Require().Equal(trinary.Unknown, decision.State)
 
 	rule.Default = ast.NewTrinaryLiteral(trinary.True, stubRange())
-	decision, _, err = evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
+	decision, _, _, err = evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
 	s.Require().NoError(err)
 	s.Require().Equal(trinary.True, decision.State)
 }
@@ -190,7 +190,7 @@ func (s *RuntimeTestSuite) TestExecRuleInternalRuleLookupFailureBranch() {
 
 	exec := &executorImpl{index: idx}
 	ec := NewExecutionContext(p, exec)
-	_, _, _, err := exec.execRule(s.T().Context(), ec, ns.FQN.String(), p.Name, "missing")
+	_, _, _, _, err := exec.execRule(s.T().Context(), ec, ns.FQN.String(), p.Name, "missing")
 	s.Require().Error(err)
 	s.ErrorIs(err, xerr.NotFoundError{})
 }
@@ -215,7 +215,7 @@ func (s *RuntimeTestSuite) TestEvaluateRuleOutcomeDefaultExpressionErrorReturnsE
 	}
 	ec := NewExecutionContext(p, &executorImpl{})
 	// An error in the default is the rule's error, not a silent unknown (#148).
-	decision, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
+	decision, _, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
 	s.Require().ErrorContains(err, "missing_default")
 	s.Nil(decision)
 }
@@ -234,7 +234,7 @@ func (s *RuntimeTestSuite) TestEvaluateRuleOutcomeWhenEvaluationFailureReturnsEr
 		When: ruleStmt.When, Body: ruleStmt.Body,
 	}
 	ec := NewExecutionContext(p, &executorImpl{})
-	decision, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
+	decision, _, _, err := evaluateRuleOutcome(s.T().Context(), ec, &executorImpl{}, p, rule)
 	s.Require().Error(err)
 	s.Nil(decision)
 }
