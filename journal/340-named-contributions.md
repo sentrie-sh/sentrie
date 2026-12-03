@@ -49,3 +49,10 @@
 
 ### 2026-12-03 11:48 - Tighten the named contribute tests
 - Review follow-up: `TestParseNamedContributeErrors` now asserts each case's error text, and `TestNamedContributeImportedDecisionState` covers an imported decision yielded by a named boolean contribution (state true and false, with JSON).
+
+### 2026-12-03 11:49 - Review loop closed
+- First review: `VERDICT: CHANGES` with one warning: the PR description claimed every new test failed on main, but `TestParseNamedContributeErrors` passed there. Suggestions: assert the parser error messages, cover an imported decision as a named boolean contribution's value, list every journal entry in the PR description, and a backwards journal timestamp.
+- The test agent took the two test suggestions (`7175edf`). With the messages asserted, `TestParseNamedContributeErrors` now fails on main in 3 of 4 cases, so the description's claim is true again. The PR description's journal list and a pointer to the website PR were fixed in the description file.
+- Declined: rewriting the out-of-order 11:44 entry, because the journal is append-only.
+- Second review: `VERDICT: APPROVE`, no findings. Final checks after the last commit: `make test` (gate-test2.log), gofmt, vet on parser and runtime, em dash and signature scans, all clean.
+- _Model: claude-opus-5-5, subagents: 1x opus (review, two rounds, ~145k tokens), 1x sonnet (test follow-up, ~124k tokens cumulative)_
