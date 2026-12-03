@@ -12,12 +12,16 @@ import (
 	"github.com/sentrie-sh/sentrie/xerr"
 )
 
-// Contribution is one `contribute <rule> [when <expr>] <expr>` statement,
-// attached to the rule it adds to. A rule's contributions are kept in
-// declaration order, which is the order the runtime combines them in.
+// Contribution is one `contribute <rule> [as <name>] [when <expr>] <expr>`
+// statement, attached to the rule it adds to. A rule's contributions are kept
+// in declaration order, which is the order the runtime combines them in.
 type Contribution struct {
 	Node *ast.ContributeStatement
 	Rule *Rule
+	// Name is the contribution's label, unique among its rule's
+	// contributions, or empty when it is anonymous. A label names the check
+	// in the rule result; it is not a binding and no expression can read it.
+	Name string
 	When ast.Expression
 	Body ast.Expression
 }
@@ -56,7 +60,9 @@ func ContributionKindOf(typeRef ast.TypeRef) (ContributionKind, ast.TypeRef) {
 
 // addContribution attaches stmt to the rule it names. The rule must already be
 // declared in this policy (as `export` requires), must declare a list[T],
-// boolean or trinary type, and must not delegate to an imported decision.
+// boolean or trinary type, and must not delegate to an imported decision. A
+// labelled contribution's name must be unique among the rule's contributions;
+// the same name on another rule is a different check.
 func (p *Policy) addContribution(stmt *ast.ContributeStatement) error {
 	r, ok := p.Rules[stmt.RuleName]
 	if !ok {
@@ -76,10 +82,18 @@ func (p *Policy) addContribution(stmt *ast.ContributeStatement) error {
 	if lit, litKind, ok := literalYieldMismatch(stmt.Body, yieldType); ok {
 		return fmt.Errorf("contribution to rule '%s' at %s yields a %s, but the rule takes %s: %w", stmt.RuleName, lit.Span(), litKind, yieldType.String(), xerr.ErrIndex)
 	}
+	if stmt.Name != "" {
+		for _, other := range r.Contributions {
+			if other.Name == stmt.Name {
+				return fmt.Errorf("duplicate contribution name '%s' on rule '%s' at %s: already declared at %s: %w", stmt.Name, stmt.RuleName, stmt.NameRange, other.Node.NameRange, xerr.ErrIndex)
+			}
+		}
+	}
 
 	r.Contributions = append(r.Contributions, &Contribution{
 		Node: stmt,
 		Rule: r,
+		Name: stmt.Name,
 		When: stmt.When,
 		Body: stmt.Body,
 	})

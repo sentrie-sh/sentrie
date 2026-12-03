@@ -325,6 +325,9 @@ func (p *printer) stmt(s ast.Statement) {
 		p.rule(n)
 	case *ast.ContributeStatement:
 		p.write("contribute " + n.RuleName)
+		if n.Name != "" {
+			p.write(" as " + n.Name)
+		}
 		if n.When != nil {
 			p.write(" when ")
 			p.guard(n.When)
