@@ -1,0 +1,29 @@
+-- SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+-- SPDX-License-Identifier: Apache-2.0
+
+namespace com/example/named_contributions
+
+policy access {
+  fact user: document as user
+
+  -- named checks identify themselves in the rule result; one is anonymous
+  rule deny: list[string] = []
+  contribute deny as account_disabled when user.disabled { yield "Account disabled" }
+  contribute deny { yield "Always checked" }
+  contribute deny as account_suspended { yield user.suspension_reason }
+
+  -- a keyword is a valid label, and so is `when` before a guard
+  contribute deny as default { yield "Default reason" }
+  contribute deny as when when user.expired { yield "Expired" }
+
+  -- an `as` cast inside a labelled contribution
+  contribute deny as quota when (user.quota as number) > 100 { yield user.name as string }
+
+  -- the same label on another rule is a different check
+  rule allow: boolean = false
+  contribute allow as account_disabled when user.admin { yield true }
+  contribute allow as default { yield user.owner }
+
+  export decision of deny
+  export decision of allow
+}
