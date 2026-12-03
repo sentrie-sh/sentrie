@@ -2,3 +2,4 @@
 dist/
 worktrees/
 PR_DESCRIPTION_*.md
+.claude/scratchpad/

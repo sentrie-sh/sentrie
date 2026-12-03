@@ -8,7 +8,7 @@ Every issue is carried by three separate agents: an implementer, a test and CI a
 
 - Pick up every issue first, with its draft PR opened before any code is written ([Issue workflow](issue-workflow.md), "Several issues at once").
 - When an issue leaves a design choice open, ask the user before spawning its implementer. Offer the options with a recommendation, and record the answer in the pickup journal entry. The reviewer judges the change against that recorded decision.
-- Write the shared briefs once, in the session's scratch directory, and point every agent at them instead of pasting them into each prompt ([Parallelize with subagents](parallelize-with-subagents.md), "Tighten the prompt"):
+- Write the shared briefs once, in the [scratchpad directory](scratchpad.md), and point every agent at them instead of pasting them into each prompt ([Parallelize with subagents](parallelize-with-subagents.md), "Tighten the prompt"):
   - a common brief: worktree path, `GOWORK=off`, no origin access, headers, em dashes, signatures, commit style, journal and PR description rules, test output discipline;
   - a test and CI brief;
   - a review brief.
@@ -53,7 +53,7 @@ Run each check with its output redirected to a log, then grep the log ([Token ef
 
 When two or more branches in the batch touch the same packages, merge them all in a throwaway clone before any of them leaves draft:
 
-- Clone into the session's scratch directory, never into `worktrees/`, and never merge into the real branches.
+- Clone into the [scratchpad directory](scratchpad.md), never into `worktrees/`, and never merge into the real branches.
 - Merge every branch, run the local CI gate on the result, and exercise the combined `sentrie` binary on the behaviour the issues describe.
 - Commits in that clone are scaffolding that is deleted and never pushed, so they may skip signing there. Nowhere else.
 - Fix only what breaks in combination, such as a test expecting a position or a value another branch changed, or a graph node another branch made stale. Do not fold those fixes into the branches: each PR describes only its own diff ([PR description file](pr-description-file.md)).
@@ -70,4 +70,4 @@ When two or more branches in the batch touch the same packages, merge them all i
 - Then push every branch in one `git push` ([Batch origin access](origin-access.md)), and refresh each PR's title and body from its PR description file with `gh pr edit`.
 - PRs stay drafts. Marking one ready starts CI, and that is the user's call.
 
-Related: [Issue workflow](issue-workflow.md), [Parallelize with subagents](parallelize-with-subagents.md), [Batch origin access](origin-access.md), [Token efficiency](token-efficiency.md), [Build and test](build-and-test.md), [Commits](commits.md), [PR description file](pr-description-file.md), [Codebase knowledge graph](codebase-knowledge-graph.md)
+Related: [Issue workflow](issue-workflow.md), [Scratchpad directory](scratchpad.md), [Parallelize with subagents](parallelize-with-subagents.md), [Batch origin access](origin-access.md), [Token efficiency](token-efficiency.md), [Build and test](build-and-test.md), [Commits](commits.md), [PR description file](pr-description-file.md), [Codebase knowledge graph](codebase-knowledge-graph.md)
