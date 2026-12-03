@@ -38,8 +38,8 @@ This node exposes no callable surface. Its "interface" is the set of productions
   - **Side Effects:** N/A.
   - **Exceptions:** N/A.
 
-- **Signature:** `contributeDecl ::= 'contribute' IDENT ('when' expr)? blockExpr`
-  - **Behavior:** An incremental addition to a rule declared earlier in the same policy with a `list[T]`, `boolean` or `trinary` type (#160). A list rule appends each contribution's value and a boolean rule ORs it in, in declaration order; a contribution whose guard does not hold or whose body yields undefined is skipped.
+- **Signature:** `contributeDecl ::= 'contribute' IDENT ('as' fieldName)? ('when' expr)? blockExpr`
+  - **Behavior:** An incremental addition to a rule declared earlier in the same policy with a `list[T]`, `boolean` or `trinary` type (#160). A list rule appends each contribution's value and a boolean rule ORs it in, in declaration order; a contribution whose guard does not hold or whose body yields undefined is skipped. The optional `as` label is one `fieldName` token (a keyword is allowed), read before the guard; it names the check in the rule result's `contributions` summary, is not a binding, and must be unique among one rule's contributions (#340).
   - **Side Effects:** N/A.
   - **Exceptions:** N/A.
 

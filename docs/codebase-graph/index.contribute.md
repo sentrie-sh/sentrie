@@ -25,8 +25,8 @@ tags: rule-model, incremental-rule, static-check
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `Contribution` struct - `{ Node *ast.ContributeStatement, Rule *Rule, When, Body ast.Expression }`
-  - **Behavior:** `When` is nil when the contribution has no guard. `Rule` points back at the target.
+- **Signature:** `Contribution` struct - `{ Node *ast.ContributeStatement, Rule *Rule, Name string, When, Body ast.Expression }`
+  - **Behavior:** `When` is nil when the contribution has no guard. `Rule` points back at the target. `Name` is the `as` label, empty for an anonymous contribution ([#340](https://github.com/sentrie-sh/sentrie/issues/340)); it names the check in the rule result and is registered nowhere names resolve, so it may share a name with a `let`, rule or shape.
   - **Side Effects:** N/A.
   - **Exceptions:** N/A.
 
@@ -36,9 +36,9 @@ tags: rule-model, incremental-rule, static-check
   - **Exceptions:** None.
 
 - **Signature:** `(*Policy).addContribution(stmt *ast.ContributeStatement) -> error`
-  - **Behavior:** Attaches the statement to `p.Rules[stmt.RuleName]` after checking, in order: the rule is already declared in this policy (a contribution must follow its rule, as `export` must); the rule declares a type of kind list or boolean; the rule's body is not an import clause; and the body is not a literal, or a block yielding a literal, whose kind cannot satisfy the yield type. A `record[...]` yield type accepts a list literal, since records are fixed-length lists at runtime.
+  - **Behavior:** Attaches the statement to `p.Rules[stmt.RuleName]` after checking, in order: the rule is already declared in this policy (a contribution must follow its rule, as `export` must); the rule declares a type of kind list or boolean; the rule's body is not an import clause; and the body is not a literal, or a block yielding a literal, whose kind cannot satisfy the yield type; and a label is not already used by another contribution to the same rule (the same label on another rule is a different check). A `record[...]` yield type accepts a list literal, since records are fixed-length lists at runtime.
   - **Side Effects:** Appends to the rule's `Contributions`.
-  - **Exceptions:** `cannot contribute to unknown rule`, `cannot contribute to rule ... the rule declares ...`, `... the rule imports its decision from another policy`, `contribution to rule ... yields a <kind>, but the rule takes <type>`; all wrap `xerr.ErrIndex`.
+  - **Exceptions:** `cannot contribute to unknown rule`, `cannot contribute to rule ... the rule declares ...`, `... the rule imports its decision from another policy`, `contribution to rule ... yields a <kind>, but the rule takes <type>`, `duplicate contribution name '<name>' on rule '<rule>' at <label span>: already declared at <label span>`; all wrap `xerr.ErrIndex`.
 
 - **Signature:** `(*Index).detectContributionSelfReference(ctx) -> error`
   - **Behavior:** Rejects a contribution whose guard or body names its own rule, walking with the scope-aware walker so a lambda parameter or block `let` of the same name shadows the rule. The reference-cycle graph drops self edges, so this is the only static check for that loop. Longer loops (`contribute deny when seen ...` with `rule seen = count(deny)`) are caught by the reference-cycle graph.

@@ -42,8 +42,8 @@ ExportDerive = "export" "derive" IDENT
 
 VarDecl = "let" IDENT (":" TypeRef)? "=" Expr
 RuleDecl = "rule" IDENT (":" TypeRef)? "=" ("default" Expr)? ("when" Expr)? (BlockExpr / RuleImportClause)
-/* Adds to a rule declared earlier in the same policy with a list[T], boolean or trinary type. A list rule appends each contribution's value; a boolean rule ORs it in. Contributions combine in declaration order; one whose guard does not hold or whose body yields undefined is skipped. */
-ContributeDecl = "contribute" IDENT ("when" Expr)? BlockExpr
+/* Adds to a rule declared earlier in the same policy with a list[T], boolean or trinary type. A list rule appends each contribution's value; a boolean rule ORs it in. Contributions combine in declaration order; one whose guard does not hold or whose body yields undefined is skipped. The optional "as" label is exactly one FieldName token, read before the guard (so "contribute deny as when when x" is the label when guarded by x). It names the check, scoped to its rule, in the rule result's contributions summary; it is not a binding, and a duplicate label on one rule is an index error. */
+ContributeDecl = "contribute" IDENT ("as" FieldName)? ("when" Expr)? BlockExpr
 
 /* Imports and Exports */
 ExportRule = "export" "decision" "of" IDENT AttachClause*

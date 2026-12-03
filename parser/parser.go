@@ -87,8 +87,9 @@ func (p *Parser) advanceExpected(kind tokens.Kind) (tokens.Instance, bool) {
 // else: a segment of an `@scope/name` module path (`@sentrie/string`), a
 // constraint name after `@` (`@in`) and a segment after `/` in a declaration or
 // type name read by parseFQN (`constraints/in`), a field name after `.`
-// (`d.title`), a shape field name (`version: string`) and an attachment name
-// after `attach` (`attach version as ...`). Bare dict literal keys are not
+// (`d.title`), a shape field name (`version: string`), an attachment name
+// after `attach` (`attach version as ...`) and a contribution label after
+// `contribute <rule> as` (`contribute deny as default ...`). Bare dict literal keys are not
 // among them. After `/` in an expression,
 // parseInfixExpression reads a keyword as a name through isNameOnlyKeyword.
 // Everywhere else a keyword keeps its keyword meaning. On any other token it
