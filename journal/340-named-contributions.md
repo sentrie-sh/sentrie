@@ -46,3 +46,6 @@
 - The website ignores only `PR_DESCRIPTION.md`, so its PR description draft stays in the scratchpad rather than the website worktree.
 - Implementer, test and review roles ran as separate subagents with shared briefs in the scratchpad. The runtime and index bite proofs are compile failures against main (new API), which the test agent recorded as such.
 - _Model: claude-opus-5-5, subagents: 1x opus (implementer, ~144k tokens), 1x sonnet (tests and gate, ~120k tokens)_
+
+### 2026-12-03 11:48 - Tighten the named contribute tests
+- Review follow-up: `TestParseNamedContributeErrors` now asserts each case's error text, and `TestNamedContributeImportedDecisionState` covers an imported decision yielded by a named boolean contribution (state true and false, with JSON).

@@ -280,3 +280,36 @@ func (s *RuntimeTestSuite) TestNamedContributeTraceCarriesName() {
 	s.Equal("when", nodes[3].Meta["skipped"])
 	s.Equal("undefined", nodes[2].Meta["skipped"])
 }
+
+const namedImportSrc = `namespace com/ex
+
+policy src {
+  fact user: document as user
+  rule ok: boolean = user.admin
+  export decision of ok
+}
+
+policy consumer {
+  fact user: document as user
+  rule imp = import decision ok from com/ex/src with user as user
+  rule allow: boolean = false
+  contribute allow as via_import { yield imp }
+  export decision of allow
+}
+`
+
+// An imported decision yielded by a named boolean contribution is applied with
+// the decision's own state.
+func (s *RuntimeTestSuite) TestNamedContributeImportedDecisionState() {
+	_, exec := s.mustBuildDeriveExecutor(s.T().Context(), deriveTestProgram{name: "named_import.sentrie", src: namedImportSrc})
+	for name, want := range map[string]trinary.Value{"true": trinary.True, "false": trinary.False} {
+		s.Run(name, func() {
+			facts := map[string]any{"user": map[string]any{"admin": want == trinary.True}}
+			out, err := exec.ExecRule(s.T().Context(), "com/ex", "consumer", "allow", facts)
+			s.Require().NoError(err)
+			s.Equal(want, out.Decision.State)
+			s.Equal([]ContributionResult{{Name: "via_import", Outcome: ContributionApplied, State: statep(want)}}, out.Contributions)
+			s.JSONEq(`[{"name":"via_import","outcome":"applied","state":"`+name+`"}]`, string(s.contributionsJSON(out)))
+		})
+	}
+}

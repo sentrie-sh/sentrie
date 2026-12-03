@@ -112,16 +112,17 @@ contribute deny { yield "anon" }`)
 }
 
 func (s *ParserTestSuite) TestParseNamedContributeErrors() {
-	for name, body := range map[string]string{
-		"label without a name":    `contribute deny as { yield 1 }`,
-		"label is a literal":      `contribute deny as "lbl" { yield 1 }`,
-		"two labels":              `contribute deny as a as b { yield 1 }`,
-		"label then missing body": `contribute deny as lbl when x`,
+	for name, c := range map[string]struct{ body, want string }{
+		"label without a name":    {`contribute deny as { yield 1 }`, "expected Ident, got LeftBrace"},
+		"label is a literal":      {`contribute deny as "lbl" { yield 1 }`, "expected Ident, got String"},
+		"two labels":              {`contribute deny as a as b { yield 1 }`, "no prefix parse function found for 'as'"},
+		"label then missing body": {`contribute deny as lbl when x`, "no prefix parse function found for '}'"},
 	} {
 		s.Run(name, func() {
-			src := "namespace com/ex\npolicy p {\n" + body + "\n}\n"
+			src := "namespace com/ex\npolicy p {\n" + c.body + "\n}\n"
 			_, err := NewParserFromString(src, "contribute.sentrie").ParseProgram(s.T().Context())
-			s.Error(err)
+			s.Require().Error(err)
+			s.ErrorContains(err, c.want)
 		})
 	}
 }
