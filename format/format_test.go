@@ -58,6 +58,12 @@ func (s *FormatTestSuite) TestStatements() {
 			inPolicy("rule d: list[string] = []", `contribute d when x { yield "a" }`, "contribute d { yield y }", "rule a: boolean? = false",
 				"contribute a when (x is Foo?) { yield true }"),
 		},
+		"named contributions": {
+			"namespace t\npolicy p {\nrule d:list[string] = []\ncontribute d  as   a { yield \"a\" }\ncontribute d as b when ( x ) { yield \"b\" }\ncontribute d as default { yield \"c\" }\ncontribute d as when when x { yield \"d\" }\ncontribute d as c when (x as number) > 1 { yield y as string }\n}",
+			inPolicy("rule d: list[string] = []", `contribute d as a { yield "a" }`, `contribute d as b when x { yield "b" }`,
+				`contribute d as default { yield "c" }`, `contribute d as when when x { yield "d" }`,
+				"contribute d as c when x as number > 1 { yield y as string }"),
+		},
 		"nullable shape guard": {
 			"namespace t\npolicy p {\nrule a = when (x is Foo?) { yield true }\n}",
 			inPolicy("rule a = when (x is Foo?) { yield true }"),

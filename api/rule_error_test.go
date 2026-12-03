@@ -279,3 +279,80 @@ func (s *APITestSuite) TestDecisionAttachmentFailureIsUnknown() {
 	s.NotContains(rec.Body.String(), `"decisions"`)
 	s.NotContains(rec.Body.String(), `"good"`)
 }
+
+const namedContributionAPIPolicy = `namespace nc/test
+
+policy p {
+  fact user: document as user
+  rule deny: list[string] = []
+  contribute deny as account_disabled when user.disabled { yield "Account disabled" }
+  contribute deny as account_suspended { yield user.suspension_reason }
+  rule allow: boolean = false
+  contribute allow as admin when user.admin { yield true }
+  contribute allow as owner { yield user.owner }
+  export decision of deny
+  export decision of allow
+}
+`
+
+// namedContributionsOf decodes a decision response into each rule's
+// decision value and raw contributions field, keyed by rule name.
+func (s *APITestSuite) namedContributionsOf(body []byte) map[string]struct {
+	Value         []string
+	Contributions json.RawMessage
+} {
+	var resp struct {
+		Decisions []struct {
+			Rule     string `json:"rule"`
+			Decision struct {
+				Value any `json:"value"`
+			} `json:"decision"`
+			Contributions json.RawMessage `json:"contributions"`
+		} `json:"decisions"`
+	}
+	s.Require().NoError(json.Unmarshal(body, &resp), string(body))
+	out := map[string]struct {
+		Value         []string
+		Contributions json.RawMessage
+	}{}
+	for _, d := range resp.Decisions {
+		var vals []string
+		if list, ok := d.Decision.Value.([]any); ok {
+			for _, v := range list {
+				vals = append(vals, v.(string))
+			}
+		}
+		out[d.Rule] = struct {
+			Value         []string
+			Contributions json.RawMessage
+		}{vals, d.Contributions}
+	}
+	return out
+}
+
+// A named contribution's outcome reaches the POST /decision response, with
+// the zero valueIndex and the false state kept.
+func (s *APITestSuite) TestDecisionCarriesNamedContributions() {
+	api := s.rulePackAPI(namedContributionAPIPolicy, nil)
+	facts := `{"facts": {"user": {"disabled": true, "admin": true, "owner": false}}}`
+
+	rec := s.postDecision(api, "/decision/nc/test/p", facts)
+	s.Require().Equal(http.StatusOK, rec.Code, rec.Body.String())
+	rules := s.namedContributionsOf(rec.Body.Bytes())
+	s.Require().Len(rules, 2)
+
+	s.Equal([]string{"Account disabled"}, rules["deny"].Value)
+	s.JSONEq(`[
+		{"name":"account_disabled","outcome":"applied","valueIndex":0},
+		{"name":"account_suspended","outcome":"skipped_undefined"}
+	]`, string(rules["deny"].Contributions))
+	s.JSONEq(`[
+		{"name":"admin","outcome":"applied","state":"true"},
+		{"name":"owner","outcome":"applied","state":"false"}
+	]`, string(rules["allow"].Contributions))
+
+	// a named rule request carries the same summary
+	rec = s.postDecision(api, "/decision/nc/test/p/deny", facts)
+	s.Require().Equal(http.StatusOK, rec.Code, rec.Body.String())
+	s.JSONEq(string(rules["deny"].Contributions), string(s.namedContributionsOf(rec.Body.Bytes())["deny"].Contributions))
+}

@@ -5,6 +5,7 @@ package parser
 
 import (
 	"github.com/sentrie-sh/sentrie/ast"
+	"github.com/sentrie-sh/sentrie/tokens"
 )
 
 // parsePolicyBody parses a one-policy program and returns the policy's statements.
@@ -73,4 +74,54 @@ func (s *ParserTestSuite) TestParseContributeErrors() {
 func (s *ParserTestSuite) TestContributeIsPolicyScopeOnly() {
 	_, err := NewParserFromString("namespace com/ex\ncontribute deny { yield 1 }\n", "contribute.sentrie").ParseProgram(s.T().Context())
 	s.Error(err)
+}
+
+func (s *ParserTestSuite) TestParseNamedContributeStatement() {
+	stmts := s.parsePolicyBody(`rule deny: list[string] = []
+contribute deny as plain { yield "a" }
+contribute deny as guarded when user.disabled { yield "b" }
+contribute deny as default { yield "c" }
+contribute deny as when when x { yield "d" }
+contribute deny as cast when (x as number) > 1 { yield "e" }
+contribute deny as castbody { yield y as string }
+contribute deny { yield "anon" }`)
+	s.Require().Len(stmts, 8)
+
+	type want struct {
+		name     string
+		hasWhen  bool
+		hasRange bool
+	}
+	for i, w := range []want{
+		{"plain", false, true},
+		{"guarded", true, true},
+		{"default", false, true},
+		{"when", true, true},
+		{"cast", true, true},
+		{"castbody", false, true},
+		{"", false, false},
+	} {
+		c, ok := stmts[i+1].(*ast.ContributeStatement)
+		s.Require().True(ok, i)
+		s.Equal("deny", c.RuleName, i)
+		s.Equal(w.name, c.Name, i)
+		s.Equal(w.hasWhen, c.When != nil, i)
+		s.Equal(w.hasRange, c.NameRange != tokens.Range{}, i)
+		s.IsType(&ast.BlockExpression{}, c.Body, i)
+	}
+}
+
+func (s *ParserTestSuite) TestParseNamedContributeErrors() {
+	for name, body := range map[string]string{
+		"label without a name":    `contribute deny as { yield 1 }`,
+		"label is a literal":      `contribute deny as "lbl" { yield 1 }`,
+		"two labels":              `contribute deny as a as b { yield 1 }`,
+		"label then missing body": `contribute deny as lbl when x`,
+	} {
+		s.Run(name, func() {
+			src := "namespace com/ex\npolicy p {\n" + body + "\n}\n"
+			_, err := NewParserFromString(src, "contribute.sentrie").ParseProgram(s.T().Context())
+			s.Error(err)
+		})
+	}
 }

@@ -255,3 +255,72 @@ func (s *IndexTestSuite) TestContributionRecordAndShadowedNamesPass() {
   export decision of deny`)
 	s.NoError(err)
 }
+
+func (s *IndexTestSuite) TestNamedContributionsKeepTheirLabels() {
+	idx, err := s.contributeIndexErr(`
+  rule deny: list[string] = []
+  contribute deny as first { yield "a" }
+  contribute deny { yield "b" }
+  contribute deny as default { yield "c" }
+  rule other: list[string] = []
+  contribute other as first { yield "d" }
+  export decision of deny
+  export decision of other`)
+	s.Require().NoError(err)
+	p, err := idx.ResolvePolicy("com/ex", "p")
+	s.Require().NoError(err)
+	deny := p.Rules["deny"]
+	s.Require().Len(deny.Contributions, 3)
+	s.Equal("first", deny.Contributions[0].Name)
+	s.Equal("", deny.Contributions[1].Name)
+	s.Equal("default", deny.Contributions[2].Name)
+	// the same label on another rule is a different check
+	s.Equal("first", p.Rules["other"].Contributions[0].Name)
+}
+
+func (s *IndexTestSuite) TestDuplicateContributionNameIsRejected() {
+	_, err := s.contributeIndexErr(`
+  rule deny: list[string] = []
+  contribute deny as same { yield "a" }
+  contribute deny when user.x { yield "b" }
+  contribute deny as same { yield "c" }
+  export decision of deny`)
+	s.Require().Error(err)
+	s.ErrorIs(err, xerr.ErrIndex)
+	msg := err.Error()
+	s.Contains(msg, "duplicate contribution name 'same' on rule 'deny'")
+	s.Contains(msg, "already declared at")
+	// both declaration locations are reported: the duplicate (line 8) and the first (line 6)
+	s.Regexp(`at \S*:8:\d+.*already declared at \S*:6:\d+`, msg)
+}
+
+// A label names the check in the rule result; it is not a binding, so it may
+// share a name with a let, a rule or a shape without a conflict.
+func (s *IndexTestSuite) TestContributionLabelIsNotABinding() {
+	idx, err := s.contributeIndexErr(`
+  let note = "let"
+  shape Tag string
+  rule deny: list[string] = []
+  rule flag: boolean = false
+  contribute deny as note { yield note }
+  contribute deny as flag { yield "f" }
+  contribute deny as Tag { yield "t" }
+  contribute deny as deny { yield "d" }
+  export decision of deny`)
+	s.Require().NoError(err)
+	p, err := idx.ResolvePolicy("com/ex", "p")
+	s.Require().NoError(err)
+	s.Len(p.Rules["deny"].Contributions, 4)
+	s.Len(p.Rules, 2)
+	s.Len(p.Lets, 1)
+}
+
+func (s *IndexTestSuite) TestContributionLabelCannotBeReadAsAnIdentifier() {
+	_, err := s.contributeIndexErr(`
+  rule deny: list[string] = []
+  contribute deny as shown { yield shown }
+  export decision of deny`)
+	s.Require().Error(err)
+	s.ErrorIs(err, xerr.ErrIndex)
+	s.Contains(err.Error(), "identifier 'shown' not found")
+}
