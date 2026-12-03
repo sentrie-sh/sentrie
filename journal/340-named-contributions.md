@@ -39,3 +39,10 @@
 - Decision: an unresolved label in an expression is an index error ("identifier not found"), so that check lives in the index suite, not the runtime.
 - Bite proofs: parser, format, fixture and api fail behaviourally with the production file reverted from main; index and runtime fail to compile (new API). `TestParseNamedContributeErrors` also passes on main because those inputs were already errors; it guards the new grammar.
 - Gate: make test, make lint, make docs-graph, race on parser/index/format/ast/api/cmd, gofmt, em dash and signature checks all clean.
+
+### 2026-12-03 11:44 - Website docs and delegation record
+- Acceptance criterion 5's rules-reference update lives in `sentrie-sh/website`: branch `340-named-contributions` cut from `origin/next` (local `next` did not exist), commit `8b8ebe1`. It adds a "Naming contributions" section to `reference/rules.md` (deny-list example with JSON output, outcome table, a boolean example with several grants, naming rules, where the summary appears), the duplicate-name row in its errors table, and `contributions` in the `POST /decision` response fields in `running-sentrie/serving-policies.md`.
+- Every example output and the duplicate-name text came from a binary built from this branch, run on probe packs in the scratchpad. A probe also confirmed a keyword label (`default`) and labels sharing a `let` or rule name.
+- The website ignores only `PR_DESCRIPTION.md`, so its PR description draft stays in the scratchpad rather than the website worktree.
+- Implementer, test and review roles ran as separate subagents with shared briefs in the scratchpad. The runtime and index bite proofs are compile failures against main (new API), which the test agent recorded as such.
+- _Model: claude-opus-5-5, subagents: 1x opus (implementer, ~144k tokens), 1x sonnet (tests and gate, ~120k tokens)_
