@@ -32,3 +32,7 @@
 - Bite proofs, run in a throwaway main worktree: `contribute` identifier tests (cmd, runtime, format, parser) fail on main with `expected Ident, got contribute`; the statement-rejected tests fail on main because it parses. Fixture mutations: dropping the override from `allow`, `region_allowed` defaulting to true, swapped finding order and `admin_override` defaulting to unknown each fail the matching cases. Removing the declared types makes `TestTypedRuleRejectsAValueOfTheWrongType` fail.
 - Problem found: `tokens/token_kind.go` has a stray blank line before the closing brace of the keyword map, so `gofmt -l` lists it. Not a test file, so left for the implementer.
 - Gates: `make test`, `make lint`, `make docs-graph` and the race run over tokens, parser, index, format, ast and cmd pass; no em dash and no AI signature.
+
+### 2026-12-04 16:04 - Address review
+- The test agent found a stray blank line before the closing brace of the keyword map in `tokens/token_kind.go`, left by the contribute removal; `gofmt -w` fixed it in 4ccca27.
+- PR description: "Changes by area" now uses one `###` subheading per area, and Review notes say the website half of the issue is sentrie-sh/website#110, targeting `next` and merging after this PR.
