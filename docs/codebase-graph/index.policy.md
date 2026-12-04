@@ -20,7 +20,7 @@ tags: policy-model, scoping, metadata, decision-export, phase-ordering
 | `index.policy` | `DEPENDS_ON` | [[xerr]] | Uses `ErrConflict`, `ErrPolicyMetadataContiguous`, `ErrPolicyEmptyTitle`, `ErrPolicyInvalidVersion`, `ErrPolicyEmptyTagKey`, `ErrPolicyFactAfterUse`, `ErrInvalidInvocation`, `ErrIndex`. |
 | `index.policy` | `CALLS` | [[index.policy_stmt]] | `policyStmtKindOf` classifies statements (to skip comments); `buildTagsByKey` derives the tag index. |
 | `index.policy` | `CALLS` | [[index.rule]] | `AddRule` builds `Rule` records via `createRule`. |
-| `index.policy` | `CALLS` | [[index.contribute]] | `addContribution` attaches each `contribute` statement to its already-declared rule. |
+| `index.policy` | `CALLS` | [[index.literal_yield]] | `checkFactDefault` rejects a literal fact default whose kind cannot satisfy the declared type. |
 | `index.policy` | `CALLS` | [[index.shape]] | `AddShape` builds policy-local shapes via `createShape`. |
 | `index.policy` | `CALLS` | [[index.derive]] | `addDerive` with the namespace snapshot overlaid by the policy's derives-so-far. |
 | `index.policy` | `CALLS` | [[index.namespace]] | Registered via `addPolicy`, which enforces cross-kind name uniqueness. |
@@ -53,7 +53,7 @@ tags: policy-model, scoping, metadata, decision-export, phase-ordering
   - **Exceptions:** `ErrConflict("data declaration", …)`; `ErrConflict("use alias", …)` from the `use` case.
 
 - **Signature:** `(*Policy).AddFact(fact) -> error`
-  - **Behavior:** Keys by `fact.Alias` and registers it in `seenIdentifiers`. Rejects a second fact with the same declared name (`conflict: fact name ...`), since the name is the caller-facing key. Enforces that a **required (non-optional) fact cannot carry a default**, and, through `checkFactDefault`, that a literal default fits the declared type: a `null` default needs a type that accepts null, and a literal of the wrong kind (`fact n?: number default "x"`, also as a block yield) is an index error, so `sentrie validate` and every index build report it ([#147](https://github.com/sentrie-sh/sentrie/issues/147)). A non-literal default is checked at runtime. `FactByName(name)` scans `Facts` for a declared name; `FactAliasesByName()` maps names to aliases for the unknown-`with` message.
+  - **Behavior:** Keys by `fact.Alias` and registers it in `seenIdentifiers`. Rejects a second fact with the same declared name (`conflict: fact name ...`), since the name is the caller-facing key. Enforces that a **required (non-optional) fact cannot carry a default**, and, through `checkFactDefault`, that a literal default fits the declared type ([[index.literal_yield]]): a `null` default needs a type that accepts null, and a literal of the wrong kind (`fact n?: number default "x"`, also as a block yield) is an index error, so `sentrie validate` and every index build report it ([#147](https://github.com/sentrie-sh/sentrie/issues/147)). A non-literal default is checked at runtime. `FactByName(name)` scans `Facts` for a declared name; `FactAliasesByName()` maps names to aliases for the unknown-`with` message.
   - **Side Effects:** Mutates `Facts`.
   - **Exceptions:** `ErrConflict("fact declaration", …)`; `ErrInvalidInvocation` for a required fact with a default.
 

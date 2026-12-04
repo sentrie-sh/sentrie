@@ -19,7 +19,7 @@ Builds a graph over every derive in `Index.DerivesByFQN`, adds an edge for each 
 | `index.derive_cycle` | `DEPENDS_ON` | [[ast]] | Inspects `ast.CallExpression` callees and uses `ast.SlashCalleeFQNS` to flatten a slash-path callee into a string. |
 | `index.derive_cycle` | `CALLS` | [[index.derive_expr_walk]] | `walkDeriveExprDFS` enumerates every expression in the derive body. |
 | `index.derive_cycle` | `READS_FROM` | [[index.derive]] | Resolves callees against `DefineShort`, `DefineFQN`, then the global `DerivesByFQN`. |
-| [[index.validate]] | `CALLS` | [[index.derive_cycle]] | Runs as the fourth check in the validation pipeline. |
+| [[index.validate]] | `CALLS` | [[index.derive_cycle]] | Runs as the eighth check in the validation pipeline. |
 
 ## 3. Interface Contracts & Public Surface
 

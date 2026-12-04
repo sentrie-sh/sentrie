@@ -16,7 +16,6 @@ tags: rule-model, evaluation-unit, dependency-graph
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | `index.rule` | `DEPENDS_ON` | [[ast]] | Holds `ast.Expression` references for `Default`, `When`, and `Body` without copying or evaluating them; builds the FQN with `ast.CreateFQN`. |
-| `index.rule` | `READS_FROM` | [[index.contribute]] | `Contributions` holds the rule's `contribute` records in declaration order. |
 | `index.rule` | `DEPENDS_ON` | [[tokens]] | `Span()` exposes the declaration range for diagnostics. |
 | [[index.policy]] | `CALLS` | [[index.rule]] | `AddRule` calls `createRule` during policy ingestion. |
 | [[index.validate]] | `READS_FROM` | [[index.rule]] | Uses rules as DAG vertices and walks all three expression slots for identifier-cycle analysis. |
@@ -26,8 +25,8 @@ tags: rule-model, evaluation-unit, dependency-graph
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `Rule` struct - `{ Node *ast.RuleStatement, Policy *Policy, Name string, FQN ast.FQN, Default, When, Body ast.Expression, Contributions []*Contribution }`
-  - **Behavior:** Note the AST field is called `Node`, unlike `Shape`, `Policy`, and `Derive`, which all call theirs `Statement`. `Default` and `When` are nil when the clauses are absent - nil is the encoding for "no fallback" and "no guard". `Body` may be a block, a plain expression, or an `ast.ImportClause` when the rule delegates to another policy's decision. The declared type, when present, is read from `Node.Type`. `Contributions` is empty unless `contribute` statements target the rule (#160); [[index.policy]] appends them after the rule is created.
+- **Signature:** `Rule` struct - `{ Node *ast.RuleStatement, Policy *Policy, Name string, FQN ast.FQN, Default, When, Body ast.Expression }`
+  - **Behavior:** Note the AST field is called `Node`, unlike `Shape`, `Policy`, and `Derive`, which all call theirs `Statement`. `Default` and `When` are nil when the clauses are absent - nil is the encoding for "no fallback" and "no guard". `Body` may be a block, a plain expression, or an `ast.ImportClause` when the rule delegates to another policy's decision. The declared type, when present, is read from `Node.Type`; the runtime checks the body and default values against it ([[runtime.rule_type]]).
   - **Side Effects:** N/A.
   - **Exceptions:** N/A.
 

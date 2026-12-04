@@ -27,11 +27,6 @@ Validates a value against the `trinary` and `boolean` types; `boolean` is a `Tri
   - **Side Effects:** Constraint argument evaluation.
   - **Exceptions:** `value '%v' is not a trinary at %s - expected true, false or unknown`; for `boolean`, `value '%v' is not a boolean at %s - expected true or false` and `value 'unknown' is not a boolean at %s - expected true or false; use trinary to allow unknown`; `ErrUnknownConstraint`; `ErrConstraintFailed`.
 
-- **Signature:** `isBooleanTypeRef(typeRef ast.TypeRef) -> bool`
-  - **Behavior:** True for `boolean` or `boolean?`. Used by [[runtime.contribute]].
-  - **Side Effects:** None.
-  - **Exceptions:** None.
-
 - **Signature:** `bindTruthValue(v box.Value, typeRef ast.TypeRef) -> box.Value`
   - **Behavior:** For a (nullable) `boolean`/`trinary` type and a decision envelope, returns `box.Trinary(state)`; otherwise returns `v` unchanged. Called through `bindTypedValue` ([[runtime.typeref_set]]), which also converts a list bound to `set[T]`, after validation by `let` bindings ([[runtime.eval_ident]]), derive parameters and returns ([[runtime.derive_invoke]]), lambda returns ([[runtime.callable]]), and `InjectFact` ([[runtime.exec_ctx]]) for injected facts and fact defaults. Only the binding itself is rebound: an envelope inside a `list[trinary]`, `dict[trinary]` or shape field stays an envelope, which reads as its state inside policies but crosses into JS as a dict. The bound value crosses into JS as a boolean only once #135 boxes known truth values as bool.
   - **Side Effects:** None.
