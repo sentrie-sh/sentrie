@@ -9,7 +9,7 @@ tags: validation, cycle-detection, dependency-graph, lifecycle
 # Node: index.Validate (Validation Pipeline)
 
 ## 1. Architectural Role & Intent
-The gate every policy pack must pass before execution. `Validate` first settles the right-hand side of every `x is Name` ([[index.is_resolve]]), then resolves every other shape name in a type ([[index.shape_refs]]), then runs thirteen checks in a fixed order - identifier reference cycles, self-references ([[index.self_reference]]), undefined identifiers ([[index.ident_check]]), contributions that read their own rule ([[index.contribute]]), rule cycles, unknown `with` fact names on imports, pack data names, shape cycles, derive cycles, derive purity, call targets, builtin call checking, and constraint arguments - then stores the rule and shape DAGs on the index and triggers [[index.commit]]. It is `sync.Once`-guarded, so an index is validated exactly once and the verdict is cached for its lifetime.
+The gate every policy pack must pass before execution. `Validate` first settles the right-hand side of every `x is Name` ([[index.is_resolve]]), then resolves every other shape name in a type ([[index.shape_refs]]), then runs twelve checks in a fixed order - identifier reference cycles, self-references ([[index.self_reference]]), undefined identifiers ([[index.ident_check]]), rule cycles, unknown `with` fact names on imports, pack data names, shape cycles, derive cycles, derive purity, call targets, builtin call checking, and constraint arguments - then stores the rule and shape DAGs on the index and triggers [[index.commit]]. It is `sync.Once`-guarded, so an index is validated exactly once and the verdict is cached for its lifetime.
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -24,16 +24,15 @@ The gate every policy pack must pass before execution. `Validate` first settles 
 | `index.validate` | `CALLS` | [[index.shape_refs]] | Right after `is` resolution: every shape named in a fact, let, shape, derive or lambda signature, or cast must be visible from its site. |
 | `index.validate` | `CALLS` | [[index.self_reference]] | Second check, right after reference cycles: a rule or let that reads itself, resolved by scope. |
 | `index.validate` | `CALLS` | [[index.ident_check]] | Third check: every identifier evaluated as a value must name something at its site. |
-| `index.validate` | `CALLS` | [[index.import_withs]] | Sixth check, right after `detectRuleCycle` has resolved every imported policy. |
-| `index.validate` | `CALLS` | [[index.pack_data]] | Seventh check: every `data` declaration names a loaded `[data]` entry. |
-| `index.validate` | `CALLS` | [[index.derive_cycle]] | Ninth check in the pipeline. |
-| `index.validate` | `CALLS` | [[index.derive_purity]] | Tenth check. |
-| `index.validate` | `CALLS` | [[index.call_check]] | Eleventh check: unknown callees, calls to non-callable values, let-lambda arity. |
-| `index.validate` | `CALLS` | [[index.builtin_check]] | Twelfth check. |
-| `index.validate` | `CALLS` | [[index.constraint_args]] | Thirteenth and last check: every constraint's literal arguments against its definition. |
+| `index.validate` | `CALLS` | [[index.import_withs]] | Fifth check, right after `detectRuleCycle` has resolved every imported policy. |
+| `index.validate` | `CALLS` | [[index.pack_data]] | Sixth check: every `data` declaration names a loaded `[data]` entry. |
+| `index.validate` | `CALLS` | [[index.derive_cycle]] | Eighth check in the pipeline. |
+| `index.validate` | `CALLS` | [[index.derive_purity]] | Ninth check. |
+| `index.validate` | `CALLS` | [[index.call_check]] | Tenth check: unknown callees, calls to non-callable values, let-lambda arity. |
+| `index.validate` | `CALLS` | [[index.builtin_check]] | Eleventh check. |
+| `index.validate` | `CALLS` | [[index.constraint_args]] | Twelfth and last check: every constraint's literal arguments against its definition. |
 | `index.validate` | `CALLS` | [[index.commit]] | Runs immediately after a successful validation, inside the same `Once`. |
 | `index.validate` | `CALLS` | [[index.resolve]] | Resolves imported policies while building rule edges. |
-| `index.validate` | `CALLS` | [[index.contribute]] | `detectContributionSelfReference` rejects a contribution that names its own rule; the fourth check, right after undefined identifiers. |
 | `index.validate` | `MUTATES` | [[index.index]] | Writes `ruleDag`, `shapeDag`, `validated`, and `validationError`. |
 | [[cmd]] | `CALLS` | [[index.validate]] | The `validate` command's whole purpose; `exec` calls it before evaluating. |
 | [[runtime]] | `CALLS` | [[index.validate]] | Refuses to evaluate an index that has not validated. |
@@ -51,7 +50,7 @@ The gate every policy pack must pass before execution. `Validate` first settles 
   - **Exceptions:** Same.
 
 - **Signature:** `(*Index).detectReferenceCycle(ctx) -> error`
-  - **Behavior:** Per policy, builds a graph whose nodes are **bare identifier names** - rules and lets - and adds an edge for every identifier appearing in a rule's default, guard, or body, in the guard or body of any of the rule's contributions, or in a let's initializer, including inside index access, casts, transforms, comment wrappers, map keys and `import decision` `with` values and the body of a lambda passed to a call, but not the body of a lambda that is a let's whole value (`letValueNodes`), which is not evaluated when the let is. Catches mutual recursion between values within a single policy; recursion between let lambdas is allowed (#161) and bounded at runtime by the reference stack and the call and eval depth limits ([[runtime.exec_ctx]]). The graph ignores scope, so a block let still shares a node with a rule or let of the same name.
+  - **Behavior:** Per policy, builds a graph whose nodes are **bare identifier names** - rules and lets - and adds an edge for every identifier appearing in a rule's default, guard, or body, or in a let's initializer, including inside index access, casts, transforms, comment wrappers, map keys and `import decision` `with` values and the body of a lambda passed to a call, but not the body of a lambda that is a let's whole value (`letValueNodes`), which is not evaluated when the let is. Catches mutual recursion between values within a single policy; recursion between let lambdas is allowed (#161) and bounded at runtime by the reference stack and the call and eval depth limits ([[runtime.exec_ctx]]). The graph ignores scope, so a block let still shares a node with a rule or let of the same name.
   - **Side Effects:** None.
   - **Exceptions:** `xerr.ErrInfiniteRecursion` with the cycle path; `validation cancelled` on context cancellation; an `xerr.ErrIndex` error if the walker meets an AST node kind it does not know.
 
@@ -77,7 +76,7 @@ The gate every policy pack must pass before execution. `Validate` first settles 
 
 ## 4. Operational Context & Gotchas
 - **Statefulness:** **Exactly-once and sticky.** A failed validation is cached permanently; the index cannot be repaired and re-validated. Build a fresh one.
-- **Performance/Scale Notes:** Fifteen full traversals of the policy set (the `is` resolution pass, the shape name pass, then thirteen checks), with a fresh graph allocated per policy in `detectReferenceCycle`. Context cancellation is checked at every nesting level, so a long validation aborts promptly. Every cycle detector reports only the **first** cycle found.
+- **Performance/Scale Notes:** Fourteen full traversals of the policy set (the `is` resolution pass, the shape name pass, then twelve checks), with a fresh graph allocated per policy in `detectReferenceCycle`. Context cancellation is checked at every nesting level, so a long validation aborts promptly. Every cycle detector reports only the **first** cycle found.
 - **Dependencies Risk:**
   - **Reference-cycle detection works on unqualified names.** A rule and a fact in different policies sharing a name are distinct graph nodes only because the graph is rebuilt per policy - but within one policy, a let and a rule with related names can produce edges that do not correspond to real references, and edge-add errors are discarded rather than surfaced. A self edge is the one case covered elsewhere, by the scoped [[index.self_reference]].
   - **`IsValid` is a misleading name.** It mutates the index on first call and can take a long time; it is not a cheap status probe.

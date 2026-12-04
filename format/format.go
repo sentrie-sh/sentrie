@@ -323,14 +323,6 @@ func (p *printer) stmt(s ast.Statement) {
 		p.sub(n.Value, parser.LOWEST, true)
 	case *ast.RuleStatement:
 		p.rule(n)
-	case *ast.ContributeStatement:
-		p.write("contribute " + n.RuleName)
-		if n.When != nil {
-			p.write(" when ")
-			p.guard(n.When)
-		}
-		p.write(" ")
-		p.sub(n.Body, parser.LOWEST, true)
 	case *ast.RuleExportStatement:
 		p.write("export decision of " + n.Of)
 		broken := false

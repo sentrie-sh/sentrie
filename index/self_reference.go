@@ -31,8 +31,7 @@ import (
 // recursion through a callback but never reports one that is not there.
 // An export attachment is walked with its rule as owner, since the runtime
 // evaluates it with the rule still on the reference stack.
-// Callees are not evaluated as identifiers (getTarget), and contributions
-// reading their own rule are reported by detectContributionSelfReference.
+// Callees are not evaluated as identifiers (getTarget).
 // Derive bodies cannot read rules or lets (validateDerivePurity) and are not
 // walked. Errors are reported in source order.
 func (idx *Index) detectSelfReference(ctx context.Context) error {
@@ -51,13 +50,6 @@ func (idx *Index) detectSelfReference(ctx context.Context) error {
 				for _, e := range []ast.Expression{rule.Default, rule.When, rule.Body} {
 					if err := w.walk(e, nil, rule); err != nil {
 						return fmt.Errorf("%s: %w", err, xerr.ErrIndex)
-					}
-				}
-				for _, c := range rule.Contributions {
-					for _, e := range []ast.Expression{c.When, c.Body} {
-						if err := w.walk(e, nil, nil); err != nil {
-							return fmt.Errorf("%s: %w", err, xerr.ErrIndex)
-						}
 					}
 				}
 			}

@@ -53,10 +53,10 @@ func (s *FormatTestSuite) TestStatements() {
 			inPolicy("rule a = default false when x { yield true }", "rule b = import decision r from q/s with x as 1 with y as 2",
 				"rule c = import decision r from s", "  with x as 1"),
 		},
-		"rule types and contributions": {
-			"namespace t\npolicy p {\nrule d :list[string] = []\ncontribute d when ( x ) { yield \"a\" }\ncontribute d { yield y }\nrule a: boolean? = false\ncontribute a when (x is Foo?) { yield true }\n}",
-			inPolicy("rule d: list[string] = []", `contribute d when x { yield "a" }`, "contribute d { yield y }", "rule a: boolean? = false",
-				"contribute a when (x is Foo?) { yield true }"),
+		"rule types": {
+			"namespace t\npolicy p {\nrule d :list[string] = []\nrule a: boolean? = default false when ( x ) { yield true }\nrule b : trinary = when (x is Foo?) { yield unknown }\n}",
+			inPolicy("rule d: list[string] = []", "rule a: boolean? = default false when x { yield true }",
+				"rule b: trinary = when (x is Foo?) { yield unknown }"),
 		},
 		"nullable shape guard": {
 			"namespace t\npolicy p {\nrule a = when (x is Foo?) { yield true }\n}",
@@ -214,4 +214,19 @@ func (s *FormatTestSuite) TestEqual() {
 	s.Error(Equal(base, parse("namespace t\npolicy p {\n  -- note\n  let a = 1 - 2\n}")))
 	s.NoError(Equal(nil, nil))
 	s.Error(Equal(base, nil))
+}
+
+// TestContributeFormatsAsAnOrdinaryIdentifier: the word is no longer a keyword,
+// so it round-trips as a rule name, a let name, a fact alias and a field.
+func (s *FormatTestSuite) TestContributeFormatsAsAnOrdinaryIdentifier() {
+	src := "namespace t\npolicy p {\nfact user: document as contribute\nrule contribute = {\nlet contribute = 1\nyield contribute.contribute == true\n}\nexport decision of contribute\n}"
+	want := inPolicy(
+		"fact user: document as contribute",
+		"rule contribute = {",
+		"  let contribute = 1",
+		"  yield contribute.contribute == true",
+		"}",
+		"export decision of contribute",
+	)
+	s.assertFormats(src, want)
 }

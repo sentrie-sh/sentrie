@@ -245,14 +245,12 @@ graph TD
 - [[index.policy]] - policy semantic model
 - [[index.program]] - per-file inventory
 - [[index.rule]] - rule semantic model
-- [[index.contribute]] - rule contribution records and static checks
 - [[index.shape]] - shape composition and hydration
 - [[index.status]] - read-only index health report
 - [[parser.parser]] - parser state and driver
 - [[parser.program]] - top-level program assembly
 - [[runtime.builtin_call]] - the builtin `Env` adapter
 - [[runtime.callable]] - lambda and derive callable interface
-- [[runtime.contribute]] - rule contributions and declared rule types
 - [[runtime.decision]] - the decision output contract
 - [[runtime.exec_ctx]] - per-execution scope chain
 - [[runtime.executor]] - top-level execution driver
@@ -277,6 +275,7 @@ graph TD
 - [[index.import_withs]] - unknown `with` fact check for imports
 - [[index.pack_data]] - `data` declarations must name loaded manifest entries
 - [[index.is_resolve]] - `is` shape-or-value resolution
+- [[index.literal_yield]] - static literal type check
 - [[index.resolve]] - symbol resolution
 - [[index.segments]] - path segment resolution
 - [[index.self_reference]] - scoped rule and let self-reference check
@@ -304,7 +303,6 @@ graph TD
 - [[parser.parse]] - parse entry point
 - [[parser.policy]] - policy block parsing
 - [[parser.rule]] - rule declaration parsing
-- [[parser.contribute]] - rule contribution parsing
 - [[parser.shape]] - shape declaration parsing
 - [[parser.statement]] - statement dispatch
 - [[parser.ternary]] - ternary and Elvis parsing
@@ -327,6 +325,7 @@ graph TD
 - [[runtime.eval_transform]] - transform (unimplemented)
 - [[runtime.eval_unary]] - prefix operators
 - [[runtime.imports]] - cross-policy decision imports
+- [[runtime.rule_type]] - declared rule type check
 - [[runtime.typeref]] - type validation dispatcher
 - [[runtime.typeref_constraints]] - constraint binding and checking
 - [[runtime.typeref_dict]] - dict validation

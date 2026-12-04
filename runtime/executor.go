@@ -666,9 +666,8 @@ func isContextError(err error) bool {
 	return stdErr.Is(err, context.Canceled) || stdErr.Is(err, context.DeadlineExceeded)
 }
 
-// evaluateRuleOutcome drives rule evaluation and returns (value, node, error).
-// The rule's own guard, body and default come first; its contributions, if
-// any, are then combined in declaration order (see applyContributions).
+// evaluateRuleOutcome drives rule evaluation and returns (value, node, error):
+// the rule's guard, body and default.
 func evaluateRuleOutcome(ctx context.Context, ec *ExecutionContext, e *executorImpl, p *index.Policy, r *index.Rule) (*Decision, *trace.Node, error) {
 	ctx, rn, done := trace.New(ctx, r.Node, "rule", map[string]any{
 		"name": r.Name,
@@ -676,10 +675,6 @@ func evaluateRuleOutcome(ctx context.Context, ec *ExecutionContext, e *executorI
 	defer done()
 
 	d, err := evaluateRuleBase(ctx, ec, e, p, r, rn)
-	if err != nil || len(r.Contributions) == 0 {
-		return d, rn, err
-	}
-	d, err = applyContributions(ctx, ec, e, p, r, d, rn)
 	return d, rn, err
 }
 

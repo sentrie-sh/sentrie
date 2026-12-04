@@ -39,13 +39,6 @@ func validateAgainstTrinaryTypeRef(ctx context.Context, ec *ExecutionContext, ex
 	return checkConstraints(ctx, box.Trinary(tv), bound, valueRange)
 }
 
-// isBooleanTypeRef reports whether typeRef is `boolean` or `boolean?`, the
-// truth type that rejects unknown, rather than `trinary`.
-func isBooleanTypeRef(typeRef ast.TypeRef) bool {
-	tr, ok := ast.UnwrapNullableTypeRef(typeRef).(*ast.TrinaryTypeRef)
-	return ok && tr.Boolean
-}
-
 // bindTruthValue returns the value a binding declared as typeRef holds. An
 // imported decision envelope bound to a boolean or trinary type becomes its state,
 // so the binding holds a truth value rather than a dict that only reads as one

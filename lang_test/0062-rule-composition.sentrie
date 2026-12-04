@@ -1,0 +1,53 @@
+-- SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+-- SPDX-License-Identifier: Apache-2.0
+
+namespace com/example/access
+
+-- One denial finding: a stable check id and the reason a caller can show.
+shape Finding {
+  id: string
+  reason: string
+}
+
+-- A deny list, an allow rule with an admin override, and the findings
+-- attached to the decision, built from ordinary named rules. Every route to
+-- `allow` is visible in its own declaration.
+--
+-- Expected, for `export decision of allow`:
+--   {disabled: false, region: "eu"}              -> true,  findings []
+--   {disabled: true, region: "us", admin: false} -> false, [account_disabled, region_not_allowed]
+--   {disabled: true, region: "us", admin: true}  -> true,  [account_disabled, region_not_allowed]
+--   {disabled: true, region: "eu"}               -> false, [account_disabled]
+--   {}                                           -> false, [region_not_allowed]
+policy checks {
+  fact user: document
+
+  -- Each check is strictly true or false, never unknown: a guard on missing
+  -- data does not hold, so the rule falls back to its default.
+
+  -- Denies on a flag, so a missing `disabled` adds no finding.
+  rule account_disabled: boolean = default false when user.disabled == true { yield true }
+
+  -- Needs positive evidence, so it fails closed: a missing `region` is not allowed.
+  rule region_allowed: boolean = default false when user.region == "eu" { yield true }
+
+  -- A missing `admin` grants no override.
+  rule admin_override: boolean = default false when user.admin == true { yield true }
+
+  -- One finding per failing check, in this fixed order.
+  rule findings: list[Finding] = {
+    let checks = [
+      {"id": "account_disabled", "reason": "Account is disabled", "failed": account_disabled},
+      {"id": "region_not_allowed", "reason": "Region is not allowed", "failed": not region_allowed}
+    ]
+    yield collect(filter(checks, (c) => { yield c.failed }), (c) => { yield {"id": c.id, "reason": c.reason} })
+  }
+
+  -- The override is named here, not added from elsewhere in the policy.
+  rule allow: boolean = admin_override or count(findings) == 0
+
+  -- The findings travel with the decision, so a caller still sees them when
+  -- the admin override grants access.
+  export decision of allow
+    attach findings as findings
+}
