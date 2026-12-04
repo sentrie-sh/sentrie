@@ -42,7 +42,7 @@ func (s *RuntimeTestSuite) TestRuleCompositionDecisionAndFindings() {
 		findings []any
 	}{
 		"no findings allows with an empty findings list": {
-			user: map[string]any{"disabled": false, "region": "eu"}, allowed: true, findings: []any{},
+			user: map[string]any{"disabled": false, "region": "eu", "admin": false}, allowed: true, findings: []any{},
 		},
 		"two findings at once deny, in the fixed order": {
 			user:    map[string]any{"disabled": true, "region": "us", "admin": false},
