@@ -215,3 +215,18 @@ func (s *FormatTestSuite) TestEqual() {
 	s.NoError(Equal(nil, nil))
 	s.Error(Equal(base, nil))
 }
+
+// TestContributeFormatsAsAnOrdinaryIdentifier: the word is no longer a keyword,
+// so it round-trips as a rule name, a let name, a fact alias and a field.
+func (s *FormatTestSuite) TestContributeFormatsAsAnOrdinaryIdentifier() {
+	src := "namespace t\npolicy p {\nfact user: document as contribute\nrule contribute = {\nlet contribute = 1\nyield contribute.contribute == true\n}\nexport decision of contribute\n}"
+	want := inPolicy(
+		"fact user: document as contribute",
+		"rule contribute = {",
+		"  let contribute = 1",
+		"  yield contribute.contribute == true",
+		"}",
+		"export decision of contribute",
+	)
+	s.assertFormats(src, want)
+}

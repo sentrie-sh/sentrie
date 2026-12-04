@@ -57,3 +57,41 @@ func (s *RuntimeTestSuite) TestTypedRuleChecksItsValue() {
 		})
 	}
 }
+
+const scoreRuleSrc = `namespace com/ex
+
+policy pol {
+  fact user: document as user
+
+  rule score: number = user.value
+  rule scoreDefault: number = default "high" when false { yield 2 }
+  rule untyped = user.value
+
+  export decision of score
+  export decision of scoreDefault
+  export decision of untyped
+}
+`
+
+// TestTypedRuleRejectsAValueOfTheWrongType: a number rule whose body yields a
+// string fails with the type error and reports unknown, while the same body
+// with a conforming value evaluates, and an untyped rule still accepts either.
+func (s *RuntimeTestSuite) TestTypedRuleRejectsAValueOfTheWrongType() {
+	_, exec := s.mustBuildDeriveExecutor(s.T().Context(), deriveTestProgram{name: "score.sentrie", src: scoreRuleSrc})
+	ctx := s.T().Context()
+
+	out, err := exec.ExecRule(ctx, "com/ex", "pol", "score", map[string]any{"user": map[string]any{"value": "high"}})
+	s.Require().ErrorContains(err, "value high is not a number")
+	s.Equal(trinary.Unknown, out.Decision.State)
+
+	out, err = exec.ExecRule(ctx, "com/ex", "pol", "scoreDefault", map[string]any{"user": map[string]any{}})
+	s.Require().ErrorContains(err, "value high is not a number")
+	s.Equal(trinary.Unknown, out.Decision.State)
+
+	out, err = exec.ExecRule(ctx, "com/ex", "pol", "score", map[string]any{"user": map[string]any{"value": 7}})
+	s.Require().NoError(err)
+	s.Equal("7", out.Decision.Value.String(), "a conforming value is reported")
+
+	_, err = exec.ExecRule(ctx, "com/ex", "pol", "untyped", map[string]any{"user": map[string]any{"value": "high"}})
+	s.Require().NoError(err)
+}
