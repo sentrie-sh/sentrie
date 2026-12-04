@@ -168,7 +168,6 @@ var keywords = map[string]Kind{
 	"dict":     KeywordDict,
 	"record":   KeywordRecord,
 	"document": KeywordDocument,
-
 }
 
 func (k Kind) String() string {
