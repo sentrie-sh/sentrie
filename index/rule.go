@@ -16,10 +16,6 @@ type Rule struct {
 	Default ast.Expression
 	When    ast.Expression
 	Body    ast.Expression
-
-	// Contributions are the `contribute` statements that add to this rule,
-	// in declaration order. Empty for a rule without contributions.
-	Contributions []*Contribution
 }
 
 func (r *Rule) String() string {

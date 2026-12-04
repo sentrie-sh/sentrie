@@ -27,21 +27,8 @@ policy pol {
   rule castBool = { yield (tri as boolean) }
   rule castTri = { yield (tri as trinary) }
 
-  -- PROVISIONAL: skipped base, no true contribution, so the check is skipped
+  -- a guard that does not hold, with no default, produces no value to check
   rule skipped: boolean = when false { yield true }
-  contribute skipped { yield false }
-
-  -- a contribution yielding unknown to a boolean rule errors
-  rule badContribution: boolean = false
-  contribute badContribution { yield tri }
-
-  -- a trinary rule still accepts an unknown contribution
-  rule triContribution: trinary = false
-  contribute triContribution { yield tri }
-
-  -- a true contribution rescues a skipped base
-  rule rescued: boolean = when false { yield false }
-  contribute rescued { yield true }
 
   export decision of boolFact
   export decision of boolLetFromFact
@@ -53,9 +40,6 @@ policy pol {
   export decision of castBool
   export decision of castTri
   export decision of skipped
-  export decision of badContribution
-  export decision of triContribution
-  export decision of rescued
 }
 `
 
@@ -77,16 +61,14 @@ func (s *RuntimeTestSuite) TestBooleanRejectsUnknown() {
 		in   map[string]any
 		want trinary.Value
 	}{
-		"boolean fact true":            {"boolFact", facts(true, true), trinary.True},
-		"boolean fact false":           {"boolFact", facts(false, true), trinary.False},
-		"trinary fact unknown":         {"triLetFromFact", facts(true, trinary.Unknown), trinary.Unknown},
-		"boolean rule true":            {"trueBoolRule", facts(true, true), trinary.True},
-		"boolean rule false":           {"falseBoolRule", facts(true, true), trinary.False},
-		"trinary rule unknown":         {"unknownTriRule", facts(true, true), trinary.Unknown},
-		"cast unknown to trinary":      {"castTri", facts(true, trinary.Unknown), trinary.Unknown},
-		"cast true to boolean":         {"castBool", facts(true, true), trinary.True},
-		"trinary contribution unknown": {"triContribution", facts(true, trinary.Unknown), trinary.Unknown},
-		"true contribution rescues":    {"rescued", facts(true, true), trinary.True},
+		"boolean fact true":       {"boolFact", facts(true, true), trinary.True},
+		"boolean fact false":      {"boolFact", facts(false, true), trinary.False},
+		"trinary fact unknown":    {"triLetFromFact", facts(true, trinary.Unknown), trinary.Unknown},
+		"boolean rule true":       {"trueBoolRule", facts(true, true), trinary.True},
+		"boolean rule false":      {"falseBoolRule", facts(true, true), trinary.False},
+		"trinary rule unknown":    {"unknownTriRule", facts(true, true), trinary.Unknown},
+		"cast unknown to trinary": {"castTri", facts(true, trinary.Unknown), trinary.Unknown},
+		"cast true to boolean":    {"castBool", facts(true, true), trinary.True},
 	} {
 		s.Run(name, func() {
 			out, err := exec.ExecRule(ctx, "com/ex", "pol", c.rule, c.in)
@@ -100,11 +82,10 @@ func (s *RuntimeTestSuite) TestBooleanRejectsUnknown() {
 		in   map[string]any
 		msg  string
 	}{
-		"boolean fact unknown":            {"boolFact", facts(trinary.Unknown, true), "not a boolean"},
-		"boolean rule from unknown fact":  {"boolLetFromFact", facts(trinary.Unknown, true), "not a boolean"},
-		"boolean rule returning unknown":  {"unknownBoolRule", facts(true, true), "use trinary to allow unknown"},
-		"cast unknown to boolean":         {"castBool", facts(true, trinary.Unknown), "not a boolean"},
-		"contribution unknown to boolean": {"badContribution", facts(true, trinary.Unknown), "not a boolean"},
+		"boolean fact unknown":           {"boolFact", facts(trinary.Unknown, true), "not a boolean"},
+		"boolean rule from unknown fact": {"boolLetFromFact", facts(trinary.Unknown, true), "not a boolean"},
+		"boolean rule returning unknown": {"unknownBoolRule", facts(true, true), "use trinary to allow unknown"},
+		"cast unknown to boolean":        {"castBool", facts(true, trinary.Unknown), "not a boolean"},
 	} {
 		s.Run(name, func() {
 			out, err := exec.ExecRule(ctx, "com/ex", "pol", c.rule, c.in)
@@ -115,10 +96,10 @@ func (s *RuntimeTestSuite) TestBooleanRejectsUnknown() {
 	}
 }
 
-// TestContributedBooleanSkippedBase: a boolean rule whose base is skipped and
-// that has no true contribution reports unknown instead of failing its own
-// type (PROVISIONAL, #144).
-func (s *RuntimeTestSuite) TestContributedBooleanSkippedBase() {
+// TestBooleanRuleSkippedGuardReportsUnknown: a boolean rule whose guard does
+// not hold and that has no default produces no value, so it reports unknown
+// instead of failing its own type (#144).
+func (s *RuntimeTestSuite) TestBooleanRuleSkippedGuardReportsUnknown() {
 	out, err := s.booleanUnknownExec().ExecRule(s.T().Context(), "com/ex", "pol", "skipped",
 		map[string]any{"flag": true, "tri": true})
 	s.Require().NoError(err)

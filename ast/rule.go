@@ -9,8 +9,7 @@ type RuleStatement struct {
 	*baseNode
 	RuleName string
 	// Type is the optional declared type (`rule name: T = ...`); nil when
-	// absent. A rule that takes contributions must declare list[T] or a
-	// boolean type.
+	// absent. The rule's body and default are checked against it at runtime.
 	Type    TypeRef
 	Default Expression
 	When    Expression

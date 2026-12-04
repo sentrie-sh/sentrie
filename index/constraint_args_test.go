@@ -28,7 +28,6 @@ var constraintArgPositions = map[string]string{
 	"cast":              "policy p {\n  rule r = { yield (%[2]s as %[1]s) is defined }\n  export decision of r\n}",
 	"is":                "policy p {\n  rule r = { yield 1 is not %[1]s }\n  export decision of r\n}",
 	"rule type":         "policy p {\n  rule r: list[%[1]s] = [%[2]s]\n  export decision of r\n}",
-	"contribution body": "policy p {\n  rule r: list[trinary] = []\n  contribute r { yield (%[2]s as %[1]s) is defined }\n  export decision of r\n}",
 	"list element":      "policy p {\n  rule r = { yield [] is list[%[1]s] }\n  export decision of r\n}",
 	"dict value":        "policy p {\n  rule r = { yield {} is dict[%[1]s] }\n  export decision of r\n}",
 	"record field":      "policy p {\n  rule r = { yield [1, %[2]s] is record[number, %[1]s] }\n  export decision of r\n}",
