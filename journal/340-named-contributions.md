@@ -56,3 +56,8 @@
 - Declined: rewriting the out-of-order 11:44 entry, because the journal is append-only.
 - Second review: `VERDICT: APPROVE`, no findings. Final checks after the last commit: `make test` (gate-test2.log), gofmt, vet on parser and runtime, em dash and signature scans, all clean.
 - _Model: claude-opus-5-5, subagents: 1x opus (review, two rounds, ~145k tokens), 1x sonnet (test follow-up, ~124k tokens cumulative)_
+
+### 2026-12-03 12:18 - Codecov patch coverage
+- Codecov reported 7 uncovered patch lines: 5 in `ast/contribute.go` and 2 in `runtime/executor.go`. CI runs `go test -coverprofile` without `-coverpkg`, so AST code only counts as covered by the `ast` package's own tests.
+- Added `AstTestSuite.TestContributeStatementName` (`ast/contribute_test.go`) for `WithName`, `NameRange` and both `String` forms. On main it does not compile (`WithName` is new).
+- The two `executor.go` lines are the `ResolvePolicy` and `PushRefStack` error returns in `execRule` (lines 456 and 466), uncovered by the runtime suite on main too (local `-coverprofile` run). They appear in the patch only because the return list widened, so they are left as they are rather than adding tests for paths this change does not touch.
