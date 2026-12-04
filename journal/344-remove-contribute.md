@@ -42,3 +42,8 @@
 - Final gate on 6c3fc47: `make test`, `make lint` (0 issues), `make docs-graph` and `go test -race` on tokens, parser, index, format, ast and cmd pass. gofmt is clean, with no em dashes and no AI signatures.
 - Website: sentrie-sh/website#110, which was still open, now replaces the Contributions page with a Composing Rules page. That page carries the fixture's policy, a results table, the missing-evidence rules, a pre-release breaking-change note and a "Rewriting a contribution" section. It also removes the `contribute` syntax, navigation, reference links and keyword highlighting. Every case on the page was run against a binary built from this branch, using the policy text exactly as printed. A `main` build confirmed that the old contribution example let `{ "user": {} }` through (`allow: true`, no reasons). #110 is back in draft until this PR merges.
 - Delegation: implementer on opus (about 185K tokens), test and CI agent on sonnet (about 113K), reviewer on opus (about 139K). The parent session ran on opus.
+
+### 2026-12-04 16:34 - Drop contribution mentions from the website
+- At the user's request, sentrie-sh/website#110 no longer mentions contributions anywhere: the pre-release breaking-change notes on the Rules and Composing Rules pages and the "Rewriting a contribution" section are gone. This supersedes the 16:05 entry's description of those parts.
+- The only remaining website match is "contributions are welcome" on the Why Sentrie page, about open-source contributions, so it stays. The repo's own docs only use the word in its ordinary sense (graph prose such as "contributes a `nil` type", and the README's Contributing link).
+- Website build passes (80 pages); 10218 internal links resolve.
