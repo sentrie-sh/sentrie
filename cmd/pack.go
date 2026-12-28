@@ -21,7 +21,7 @@ func addPackCmd(cli *cling.CLI) {
 			WithDescription("Work with a pack as a whole: sentrie pack describe").
 			WithChildCommand(
 				cling.NewCommand("describe", packDescribeCmd).
-					WithDescription("Report a pack's structure without evaluating it: sentrie pack describe [--pack-location <dir>] [--format json]").
+					WithDescription("Report a pack's structure without evaluating it: sentrie pack describe [--pack-location <dir>] [--format text|json]").
 					WithLongDescription(packDescribeLongDescription).
 					WithFlag(cling.
 						NewStringCmdInput("pack-location").
@@ -31,8 +31,8 @@ func addPackCmd(cli *cling.CLI) {
 					).
 					WithFlag(cling.
 						NewStringCmdInput("format").
-						WithDefault("json").
-						WithDescription("Output format: json").
+						WithDefault("text").
+						WithDescription("Output format: text or json").
 						AsFlag(),
 					).
 					WithFlag(skipEngineCheckFlag()),
@@ -45,9 +45,9 @@ pack is, what it requires, and what every namespace and policy in it declares.
 It evaluates no rule. An invalid pack exits non-zero and prints nothing on
 stdout. Warnings go to stderr, so stdout holds only the report.
 
-The report is a JSON document with a published schema:
+--format json prints a document with a published schema:
 https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json
-The document is identical for the same pack on any machine.
+It is identical for the same pack on any machine.
 `
 
 // packCmd runs for sentrie pack with no subcommand. cling also hands it an
@@ -74,8 +74,13 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 	if err := rejectArguments("pack describe", "reports", args); err != nil {
 		return err
 	}
-	if input.Format != "json" {
-		return fmt.Errorf("unknown --format %q: use json", input.Format)
+	write := writePackText
+	switch input.Format {
+	case "text":
+	case "json":
+		write = writePackJSON
+	default:
+		return fmt.Errorf("unknown --format %q: use text or json", input.Format)
 	}
 
 	idx, err := validatePack(ctx, os.Stderr, input.PackLocation, "", input.SkipEngineCheck)
@@ -86,7 +91,7 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return writePackJSON(os.Stdout, doc)
+	return write(os.Stdout, doc)
 }
 
 func writePackJSON(w io.Writer, doc *packDescription) error {

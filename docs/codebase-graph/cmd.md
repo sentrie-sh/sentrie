@@ -54,7 +54,7 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **Side Effects:** Reads the pack; writes warnings to `stderr`.
   - **Exceptions:** The first failing check.
 
-- **Signature:** `sentrie pack describe [--pack-location .] [--format json] [--skip-engine-check]` ([#337](https://github.com/sentrie-sh/sentrie/issues/337))
+- **Signature:** `sentrie pack describe [--pack-location .] [--format text|json] [--skip-engine-check]` ([#337](https://github.com/sentrie-sh/sentrie/issues/337))
   - **Behavior:** Validates the pack with `validatePack`, then prints what [[cmd.pack_describe]] reports. It evaluates nothing and takes no positional argument yet.
   - **Side Effects:** The report on stdout; warnings on stderr.
   - **Exceptions:** Any validation failure, with nothing on stdout; an unknown `--format`; a positional argument. `sentrie pack` alone or with an unknown subcommand is an error raised by `packCmd`, because cling hands an unknown child to its parent.

@@ -45,17 +45,20 @@ func (s *CmdTestSuite) describe(dir string, args ...string) string {
 
 func (s *CmdTestSuite) TestPackDescribeGolden() {
 	for name, dir := range map[string]string{"pack": describeFixture, "example_pack": describeExample} {
-		s.Run(name, func() {
-			out := s.describe(dir, "--format", "json")
-			golden := filepath.Join("testdata", "describe", name+".golden.json")
-			if *updateDescribe {
-				s.Require().NoError(os.WriteFile(golden, []byte(out), 0o600))
-			}
-			want, err := os.ReadFile(golden)
-			s.Require().NoError(err)
-			s.Equal(string(want), out)
-		})
+		for _, format := range []string{"json", "text"} {
+			s.Run(name+"."+format, func() {
+				out := s.describe(dir, "--format", format)
+				golden := filepath.Join("testdata", "describe", name+".golden."+format)
+				if *updateDescribe {
+					s.Require().NoError(os.WriteFile(golden, []byte(out), 0o600))
+				}
+				want, err := os.ReadFile(golden)
+				s.Require().NoError(err)
+				s.Equal(string(want), out)
+			})
+		}
 	}
+	s.Equal(s.describe(describeFixture), s.describe(describeFixture, "--format", "text"), "text is the default")
 }
 
 // closeObjects sets additionalProperties to false on every object that lists
@@ -119,11 +122,13 @@ func (s *CmdTestSuite) TestPackDescribeRejectsAnInvalidPack() {
 			"roles.json": `{"admin": 1}`, "policy.sentrie": typedData,
 		}),
 	} {
-		s.Run(name, func() {
-			out, _, err := s.runPack("describe", "--pack-location", dir)
-			s.Error(err)
-			s.Empty(out)
-		})
+		for _, format := range []string{"json", "text"} {
+			s.Run(name+" "+format, func() {
+				out, _, err := s.runPack("describe", "--pack-location", dir, "--format", format)
+				s.Error(err)
+				s.Empty(out)
+			})
+		}
 	}
 }
 
@@ -141,18 +146,61 @@ func (s *CmdTestSuite) TestPackDescribeEngineConstraint() {
 	out, _, err := s.runPack("describe", "--pack-location", describeFixture)
 	s.ErrorContains(err, "pack requires sentrie >=0.0.5")
 	s.Empty(out)
-	s.Contains(s.describe(describeFixture, "--skip-engine-check"), `"name": "describe-fixture"`)
+	s.Contains(s.describe(describeFixture, "--skip-engine-check"), "describe-fixture 2.1.0")
 }
 
 func (s *CmdTestSuite) TestPackDescribeCompilesNoTypeScript() {
 	dir := s.writeTestPack("namespace a\npolicy p {\n  use { f } from \"./broken\" as m\n  rule ok = m.f()\n  export decision of ok\n}\n")
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "broken.ts"), []byte("export function f( {{{"), 0o600))
-	s.Contains(s.describe(dir), `"module": "./broken"`)
+	s.Contains(s.describe(dir), "./broken as m (local)")
+}
+
+func (s *CmdTestSuite) TestPackDescribeTextEscapesControlCharacters() {
+	dir := s.writeTestPack("namespace a\npolicy p {\n  rule ok = true\n  export decision of ok\n}\n")
+	manifest := strings.Replace(testPackToml, "version = \"0.0.1\"\n", `version = "0.0.1"
+description = "caf\u00e9 \u001b[2Jgone\nexports  allow \u202e"
+`, 1)
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "sentrie.pack.toml"), []byte(manifest), 0o600))
+	s.Contains(s.describe(dir), `description  café \x1b[2Jgone\nexports  allow \u202e`+"\n")
 }
 
 func (s *CmdTestSuite) TestPackDescribeDoesNotCallAnUnknownLibraryBuiltin() {
 	dir := s.writeTestPack("namespace a\npolicy p {\n  use { f } from @other/lib as m\n  rule ok = true\n  export decision of ok\n}\n")
 	s.Contains(s.describe(dir, "--format", "json"), `"kind": "unknown"`)
+}
+
+// Free-text values other than the description are escaped too. The manifest
+// schema wants URIs for repository and net, so those carry a bidi override.
+func (s *CmdTestSuite) TestPackDescribeTextEscapesEveryFreeTextValue() {
+	const esc = `\u001b`
+	dir := s.writeDataPackDir("roles = \"r"+esc+".json\"\n", map[string]string{
+		"r\x1b.json": `[]`,
+		"policy.sentrie": "namespace a\npolicy p {\n  title \"t\x1b\"\n  description \"d\x1b\"\n  tag \"k\x1b\" = \"v\x1b\"\n" +
+			"  use { f } from \"./m\x1b\" as m\n  rule ok = true\n  export decision of ok\n}\n",
+		"m\x1b.ts": "export function f(): boolean { return true; }\n",
+	})
+	manifest, err := os.ReadFile(filepath.Join(dir, "sentrie.pack.toml"))
+	s.Require().NoError(err)
+	edited := strings.Replace(string(manifest), "version = \"0.0.1\"\n",
+		"version = \"0.0.1\"\nlicense = \"l"+esc+"\"\nrepository = \"https://g\\u202e\"\n\n[permissions]\nnet = [\"https://n\\u202e\"]\n", 1)
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "sentrie.pack.toml"), []byte(edited), 0o600))
+
+	out := s.describe(dir)
+	s.NotContains(out, "\x1b")
+	s.NotContains(out, "\u202e")
+	for _, want := range []string{
+		`license      l\x1b`, `repository   https://g\u202e`, `net: https://n\u202e`, `roles (default r\x1b.json)`,
+		`policy p - t\x1b`, `description  d\x1b`, `k\x1b=v\x1b`, `./m\x1b as m`,
+	} {
+		s.Contains(out, want)
+	}
+}
+
+func (s *CmdTestSuite) TestPackDescribeTextEscapesTypes() {
+	dir := s.writeTestPack("namespace a\nshape T string @one_of(\"\x1b[2J\")\npolicy p {\n  fact f: string @one_of(\"\u202e\")\n  rule ok = true\n  export decision of ok\n}\n")
+	out := s.describe(dir)
+	s.Contains(out, `shape T string @one_of("\x1b[2J")`)
+	s.Contains(out, `f: string @one_of("\u202e")`)
 }
 
 func (s *CmdTestSuite) TestPackDescribeArguments() {
