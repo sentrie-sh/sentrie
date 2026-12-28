@@ -323,16 +323,20 @@ func (d *describer) namespace(ns *index.Namespace) namespaceDescription {
 func (d *describer) shapes(shapes map[string]*index.Shape, exports map[string]*index.ExportedShape) []shapeDescription {
 	out := []shapeDescription{}
 	for _, s := range sortedValues(shapes) {
-		_, exported := exports[s.Name]
-		desc := shapeDescription{Name: s.Name, FQN: s.FQN.String(), Exported: exported, Location: d.location(s.Span())}
-		if s.Model == nil {
-			desc.AliasOf = d.typeRef(s.AliasOf)
-		} else {
-			desc.shapeBody = d.shapeBody(s)
-		}
-		out = append(out, desc)
+		out = append(out, d.shape(s, exports))
 	}
 	return out
+}
+
+func (d *describer) shape(s *index.Shape, exports map[string]*index.ExportedShape) shapeDescription {
+	_, exported := exports[s.Name]
+	desc := shapeDescription{Name: s.Name, FQN: s.FQN.String(), Exported: exported, Location: d.location(s.Span())}
+	if s.Model == nil {
+		desc.AliasOf = d.typeRef(s.AliasOf)
+	} else {
+		desc.shapeBody = d.shapeBody(s)
+	}
+	return desc
 }
 
 func (d *describer) shapeBody(s *index.Shape) *shapeBody {
@@ -372,25 +376,29 @@ func (d *describer) shapeBody(s *index.Shape) *shapeBody {
 func (d *describer) derives(derives map[string]*index.Derive, exports map[string]*index.ExportedDerive) []deriveDescription {
 	out := []deriveDescription{}
 	for _, dv := range sortedValues(derives) {
-		_, exported := exports[dv.Name]
-		desc := deriveDescription{
-			Name:       dv.Name,
-			FQN:        dv.FQN.String(),
-			Exported:   exported,
-			Location:   d.location(dv.Statement.Span()),
-			Parameters: []parameterDescription{},
-			Returns:    d.typeRef(dv.Lambda.ReturnType),
-		}
-		for i, name := range dv.Lambda.Params {
-			param := parameterDescription{Name: name, Required: i >= len(dv.Lambda.ParamOpts) || !dv.Lambda.ParamOpts[i]}
-			if i < len(dv.Lambda.ParamTypes) {
-				param.Type = d.typeRef(dv.Lambda.ParamTypes[i])
-			}
-			desc.Parameters = append(desc.Parameters, param)
-		}
-		out = append(out, desc)
+		out = append(out, d.derive(dv, exports))
 	}
 	return out
+}
+
+func (d *describer) derive(dv *index.Derive, exports map[string]*index.ExportedDerive) deriveDescription {
+	_, exported := exports[dv.Name]
+	desc := deriveDescription{
+		Name:       dv.Name,
+		FQN:        dv.FQN.String(),
+		Exported:   exported,
+		Location:   d.location(dv.Statement.Span()),
+		Parameters: []parameterDescription{},
+		Returns:    d.typeRef(dv.Lambda.ReturnType),
+	}
+	for i, name := range dv.Lambda.Params {
+		param := parameterDescription{Name: name, Required: i >= len(dv.Lambda.ParamOpts) || !dv.Lambda.ParamOpts[i]}
+		if i < len(dv.Lambda.ParamTypes) {
+			param.Type = d.typeRef(dv.Lambda.ParamTypes[i])
+		}
+		desc.Parameters = append(desc.Parameters, param)
+	}
+	return desc
 }
 
 func (d *describer) policy(p *index.Policy) policyDescription {
@@ -408,7 +416,7 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 		Derives:     d.derives(p.Derives, nil),
 		Rules:       []ruleDescription{},
 		Imports:     []importDescription{},
-		Exports:     []exportDescription{},
+		Exports:     d.exports(p),
 	}
 	if p.Version != nil {
 		out.Version = new(p.Version.String())
@@ -448,10 +456,7 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 		out.Uses = append(out.Uses, use)
 	}
 	for _, r := range sortedValues(p.Rules) {
-		_, exported := p.RuleExports[r.Name]
-		out.Rules = append(out.Rules, ruleDescription{
-			Name: r.Name, FQN: r.FQN.String(), Exported: exported, Type: d.typeRef(r.Node.Type), Location: d.location(r.Span()),
-		})
+		out.Rules = append(out.Rules, d.rule(p, r))
 		if imp, ok := r.Body.(*ast.ImportClause); ok {
 			ns, pol := index.ImportTarget(p, imp)
 			with := make([]string, 0, len(imp.Withs))
@@ -464,16 +469,28 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 			})
 		}
 	}
+	return out
+}
+
+func (d *describer) rule(p *index.Policy, r *index.Rule) ruleDescription {
+	_, exported := p.RuleExports[r.Name]
+	return ruleDescription{
+		Name: r.Name, FQN: r.FQN.String(), Exported: exported, Type: d.typeRef(r.Node.Type), Location: d.location(r.Span()),
+	}
+}
+
+func (d *describer) exports(p *index.Policy) []exportDescription {
+	out := []exportDescription{}
 	for _, stmt := range p.Statements {
 		if e, ok := stmt.(*ast.RuleExportStatement); ok {
 			attachments := make([]string, 0, len(e.Attachments))
 			for _, a := range e.Attachments {
 				attachments = append(attachments, a.What)
 			}
-			out.Exports = append(out.Exports, exportDescription{Rule: e.Of, Attachments: attachments, Location: d.location(e.Span())})
+			out = append(out, exportDescription{Rule: e.Of, Attachments: attachments, Location: d.location(e.Span())})
 		}
 	}
-	slices.SortFunc(out.Exports, func(a, b exportDescription) int { return cmp.Compare(a.Rule, b.Rule) })
+	slices.SortFunc(out, func(a, b exportDescription) int { return cmp.Compare(a.Rule, b.Rule) })
 	return out
 }
 

@@ -1,0 +1,93 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "shape",
+  "fqn": "acme/access/Account",
+  "item": {
+    "name": "Account",
+    "fqn": "acme/access/Account",
+    "exported": true,
+    "location": {
+      "file": "access.sentrie",
+      "line": 10,
+      "column": 1
+    },
+    "with": "acme/access/Base",
+    "open": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "string @length(8)",
+        "required": true,
+        "constraints": [
+          {
+            "name": "length",
+            "args": [
+              "8"
+            ]
+          }
+        ],
+        "declared_in": "acme/access/Base",
+        "location": {
+          "file": "access.sentrie",
+          "line": 7,
+          "column": 3
+        }
+      },
+      {
+        "name": "limit",
+        "type": "number @min(1) @max(100)",
+        "required": true,
+        "constraints": [
+          {
+            "name": "min",
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "name": "max",
+            "args": [
+              "100"
+            ]
+          }
+        ],
+        "declared_in": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 12,
+          "column": 3
+        }
+      },
+      {
+        "name": "note",
+        "type": "list[string @maxlength(20)]",
+        "required": false,
+        "constraints": [],
+        "declared_in": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 13,
+          "column": 3
+        }
+      },
+      {
+        "name": "tier",
+        "type": "string | number @min(1) @max(3)",
+        "required": true,
+        "constraints": [],
+        "declared_in": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 11,
+          "column": 3
+        }
+      }
+    ]
+  },
+  "children": null,
+  "attachments": null
+}

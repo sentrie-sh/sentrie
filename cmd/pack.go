@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/binaek/cling"
@@ -21,12 +22,24 @@ func addPackCmd(cli *cling.CLI) {
 			WithDescription("Work with a pack as a whole: sentrie pack describe").
 			WithChildCommand(
 				cling.NewCommand("describe", packDescribeCmd).
-					WithDescription("Report a pack's structure without evaluating it: sentrie pack describe [--pack-location <dir>] [--format text|json]").
+					WithDescription("Report the structure of a pack, or of one item in it, without evaluating it: sentrie pack describe [<fqn>] [--kind <kind>] [--pack-location <dir>] [--format text|json]").
 					WithLongDescription(packDescribeLongDescription).
 					WithFlag(cling.
 						NewStringCmdInput("pack-location").
 						WithDefault(".").
 						WithDescription("Pack directory to load").
+						AsFlag(),
+					).
+					WithArgument(cling.
+						NewStringCmdInput("fqn").
+						WithDefault("").
+						WithDescription("The namespace, policy, rule, shape or derive to report; the whole pack when left out").
+						AsArgument(),
+					).
+					WithFlag(cling.
+						NewStringCmdInput("kind").
+						WithDefault("").
+						WithDescription("Which item to report when the FQN names more than one: namespace, policy, rule, shape or derive").
 						AsFlag(),
 					).
 					WithFlag(cling.
@@ -45,6 +58,10 @@ pack is, what it requires, and what every namespace and policy in it declares.
 It evaluates no rule. An invalid pack exits non-zero and prints nothing on
 stdout. Warnings go to stderr, so stdout holds only the report.
 
+With an FQN it reports one namespace, policy, rule, shape or derive. When the
+FQN names more than one item, --kind chooses. Put --skip-engine-check after the
+FQN: the CLI reads the word after a flag as its value.
+
 --format json prints a document with a published schema:
 https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json
 It is identical for the same pack on any machine.
@@ -61,25 +78,29 @@ func packCmd(_ context.Context, args []string) error {
 }
 
 type packDescribeCmdArgs struct {
+	FQN             string `cling-name:"fqn"`
+	Kind            string `cling-name:"kind"`
 	PackLocation    string `cling-name:"pack-location"`
 	Format          string `cling-name:"format"`
 	SkipEngineCheck bool   `cling-name:"skip-engine-check"`
 }
 
 func packDescribeCmd(ctx context.Context, args []string) error {
+	fqn, err := describeTarget(args)
+	if err != nil {
+		return err
+	}
 	input := packDescribeCmdArgs{}
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
-	if err := rejectArguments("pack describe", "reports", args); err != nil {
-		return err
+	if input.Kind != "" && !slices.Contains(itemKinds, input.Kind) {
+		return fmt.Errorf("unknown --kind %q: use one of %s", input.Kind, strings.Join(itemKinds, ", "))
 	}
-	write := writePackText
-	switch input.Format {
-	case "text":
-	case "json":
-		write = writePackJSON
-	default:
+	if input.Kind != "" && fqn == "" {
+		return errors.New("--kind needs an FQN, as in sentrie pack describe a/b/c --kind " + input.Kind)
+	}
+	if input.Format != "text" && input.Format != "json" {
 		return fmt.Errorf("unknown --format %q: use text or json", input.Format)
 	}
 
@@ -87,14 +108,27 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if fqn != "" {
+		doc, err := describeItem(idx, fqn, input.Kind)
+		if err != nil {
+			return err
+		}
+		if input.Format == "json" {
+			return writeDescriptionJSON(os.Stdout, doc)
+		}
+		return writeItemText(os.Stdout, doc)
+	}
 	doc, err := describePack(idx)
 	if err != nil {
 		return err
 	}
-	return write(os.Stdout, doc)
+	if input.Format == "json" {
+		return writeDescriptionJSON(os.Stdout, doc)
+	}
+	return writePackText(os.Stdout, doc)
 }
 
-func writePackJSON(w io.Writer, doc *packDescription) error {
+func writeDescriptionJSON(w io.Writer, doc any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false) // keep ">=0.0.5" readable

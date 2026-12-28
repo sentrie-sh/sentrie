@@ -38,6 +38,11 @@ tags: formatter, printer, pretty-printer, comments, front-end, tooling
   - **Side Effects:** None.
   - **Exceptions:** `cannot print ...`, as for `Program`.
 
+- **Signature:** `Statement(s ast.Statement, src []byte) -> (string, error)`
+  - **Behavior:** Prints one statement, nested or not, from the first column and without a final newline. `src` is the whole file, read as for `Program`. Used by [[cmd.pack_describe]].
+  - **Side Effects:** None.
+  - **Exceptions:** `cannot print ...`, as for `Program`.
+
 - **Signature:** `Equal(a, b *ast.Program) -> error`
   - **Behavior:** Field-by-field reflective comparison ignoring every `tokens.Range` and the file name; comments count, including their order among shape fields; a nil slice equals an empty one. Returns an error naming the path of the first difference.
   - **Side Effects:** None.

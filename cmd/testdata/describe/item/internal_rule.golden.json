@@ -1,0 +1,22 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "rule",
+  "fqn": "acme/access/gate/within",
+  "item": {
+    "name": "within",
+    "fqn": "acme/access/gate/within",
+    "exported": false,
+    "type": "boolean",
+    "location": {
+      "file": "access.sentrie",
+      "line": 50,
+      "column": 3
+    }
+  },
+  "children": null,
+  "attachments": []
+}

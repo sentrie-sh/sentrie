@@ -1,0 +1,54 @@
+policy acme/access/gate
+pack         describe-fixture 2.1.0
+location     access.sentrie:27:1
+title        Access gate
+version      1.4.0
+description  Decides who gets in
+tags         team=platform, area=access, area=accounts
+facts        region: Region (optional, has default)
+             who: Account as account (required)
+data         roles: dict[list[string]] as table
+uses         @sentrie/hash as hash (builtin)
+             ./helper as local (local)
+shapes       shape Verdict { ok: boolean }
+derives      derive double(n: number): number
+rules        known
+             within: boolean
+exports      Verdict
+             allow: boolean attach reason, area
+
+policy gate {
+  title "Access gate"
+  description "Decides who gets in"
+  version "1.4.0"
+  tag "team" = "platform"
+  tag "area" = "access"
+  tag "area" = "accounts"
+
+  fact who: Account as account
+  fact region?: Region default "eu"
+  data roles: dict[list[string]] as table
+
+  use { sha256 } from @sentrie/hash
+  use { helper } from "./helper" as local
+
+  shape Verdict {
+    ok: boolean
+  }
+
+  derive double = (n: number): number => {
+    yield n * 2
+  }
+
+  rule within: boolean = not over(account.limit, double(50))
+  rule known = region in ["eu", "us"]
+  rule Verdict = within and known
+  rule allow: boolean = default false when known {
+    yield Verdict
+  }
+
+  export decision of allow
+    attach reason as "zone"
+    attach area as region
+  export decision of Verdict
+}

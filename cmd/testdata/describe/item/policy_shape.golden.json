@@ -1,0 +1,37 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "shape",
+  "fqn": "acme/access/gate/Verdict",
+  "item": {
+    "name": "Verdict",
+    "fqn": "acme/access/gate/Verdict",
+    "exported": false,
+    "location": {
+      "file": "access.sentrie",
+      "line": 42,
+      "column": 3
+    },
+    "with": null,
+    "open": false,
+    "fields": [
+      {
+        "name": "ok",
+        "type": "boolean",
+        "required": true,
+        "constraints": [],
+        "declared_in": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 43,
+          "column": 5
+        }
+      }
+    ]
+  },
+  "children": null,
+  "attachments": null
+}

@@ -1,0 +1,29 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "derive",
+  "fqn": "acme/access/gate/double",
+  "item": {
+    "name": "double",
+    "fqn": "acme/access/gate/double",
+    "exported": false,
+    "location": {
+      "file": "access.sentrie",
+      "line": 46,
+      "column": 3
+    },
+    "parameters": [
+      {
+        "name": "n",
+        "type": "number",
+        "required": true
+      }
+    ],
+    "returns": "number"
+  },
+  "children": null,
+  "attachments": null
+}

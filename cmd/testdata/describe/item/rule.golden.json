@@ -1,0 +1,25 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "rule",
+  "fqn": "acme/access/gate/allow",
+  "item": {
+    "name": "allow",
+    "fqn": "acme/access/gate/allow",
+    "exported": true,
+    "type": "boolean",
+    "location": {
+      "file": "access.sentrie",
+      "line": 53,
+      "column": 3
+    }
+  },
+  "children": null,
+  "attachments": [
+    "reason",
+    "area"
+  ]
+}

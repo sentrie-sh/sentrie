@@ -1,0 +1,22 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "shape",
+  "fqn": "acme/access/Region",
+  "item": {
+    "name": "Region",
+    "fqn": "acme/access/Region",
+    "exported": false,
+    "location": {
+      "file": "access.sentrie",
+      "line": 17,
+      "column": 1
+    },
+    "alias_of": "string @minlength(2)"
+  },
+  "children": null,
+  "attachments": null
+}

@@ -1,0 +1,6 @@
+rule acme/access/gate/within
+pack         describe-fixture 2.1.0
+location     access.sentrie:50:3
+type         boolean
+
+rule within: boolean = not over(account.limit, double(50))

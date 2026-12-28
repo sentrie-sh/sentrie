@@ -2,260 +2,451 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json",
   "title": "sentrie pack describe",
-  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, so consumers must ignore fields they do not know. A missing value is null. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
-  "type": "object",
-  "required": [
-    "describe_version",
-    "pack",
-    "engine",
-    "permissions",
-    "metadata",
-    "data",
-    "summary",
-    "namespaces"
-  ],
-  "properties": {
-    "describe_version": {
-      "const": 1
+  "description": "The documents printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, so consumers must ignore fields they do not know. A missing value is null. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/pack_document"
     },
-    "pack": {
+    {
+      "$ref": "#/definitions/item_document"
+    }
+  ],
+  "definitions": {
+    "pack_document": {
       "type": "object",
       "required": [
-        "name",
-        "version",
-        "description",
-        "license",
-        "repository",
-        "authors"
+        "describe_version",
+        "pack",
+        "engine",
+        "permissions",
+        "metadata",
+        "data",
+        "summary",
+        "namespaces"
       ],
       "properties": {
-        "name": {
-          "type": "string"
+        "describe_version": {
+          "const": 1
         },
-        "version": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "description": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "license": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "repository": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "authors": {
+        "pack": {
           "type": "object",
-          "additionalProperties": {
-            "type": "string"
+          "required": [
+            "name",
+            "version",
+            "description",
+            "license",
+            "repository",
+            "authors"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "license": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "repository": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "authors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The [engine] version constraint, in normal form: \">=0.0.1, <9\" reads \">=0.0.1 <9\""
+        },
+        "permissions": {
+          "type": "object",
+          "required": [
+            "env",
+            "fs_read",
+            "net"
+          ],
+          "properties": {
+            "env": {
+              "$ref": "#/definitions/permission"
+            },
+            "fs_read": {
+              "$ref": "#/definitions/permission"
+            },
+            "net": {
+              "$ref": "#/definitions/permission"
+            }
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "description": "The [metadata] table. TOML dates and times become strings, and 1.0 becomes 1",
+          "additionalProperties": true
+        },
+        "data": {
+          "type": "array",
+          "description": "The data the pack declares, whether or not anything reads it. Sorted by name, then fqn, null first",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "fqn",
+              "exported",
+              "type",
+              "default",
+              "max_age",
+              "read_by",
+              "location"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Unique together with fqn, not on its own"
+              },
+              "fqn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "null when the entry has none, as for the manifest's [data] table, whose entries belong to the whole pack"
+              },
+              "exported": {
+                "type": "boolean",
+                "description": "Whether every namespace of the pack can read it"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The type the data itself is declared with; null when it has none. A reader may state its own, see read_by"
+              },
+              "default": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The file in the pack that supplies the value unless the deployment does, relative to the pack root; null when the pack has none"
+              },
+              "max_age": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "How stale a value may be before reads give unknown, as declared; null for no limit"
+              },
+              "read_by": {
+                "type": "array",
+                "description": "Every read of it, under the item the read is written in. Sorted by fqn, then kind, alias (null first) and location",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "fqn",
+                    "alias",
+                    "type",
+                    "location"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "policy: a read in a policy outside its derives. derive: a read in the body of a derive. More kinds may be added"
+                    },
+                    "fqn": {
+                      "type": "string"
+                    },
+                    "alias": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The name the reader gives it; null when it gives none"
+                    },
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The type the reader states; null when it states none"
+                    },
+                    "location": {
+                      "$ref": "#/definitions/location"
+                    }
+                  }
+                }
+              },
+              "location": {
+                "description": "null when it is not declared in a source file, as for an entry of the manifest",
+                "oneOf": [
+                  {
+                    "$ref": "#/definitions/location"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "namespaces",
+            "policies",
+            "rules",
+            "exported_decisions",
+            "shapes",
+            "derives",
+            "facts",
+            "data"
+          ],
+          "properties": {
+            "namespaces": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "policies": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rules": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "exported_decisions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shapes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "derives": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "facts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "data": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "namespaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/namespace"
           }
         }
-      }
+      },
+      "description": "The whole pack, printed when no FQN is given"
     },
-    "engine": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "The [engine] version constraint, in normal form: \">=0.0.1, <9\" reads \">=0.0.1 <9\""
-    },
-    "permissions": {
+    "item_document": {
       "type": "object",
+      "description": "One item, printed when an FQN is given",
       "required": [
-        "env",
-        "fs_read",
-        "net"
+        "describe_version",
+        "pack",
+        "kind",
+        "fqn",
+        "item",
+        "children",
+        "attachments"
       ],
       "properties": {
-        "env": {
-          "$ref": "#/definitions/permission"
+        "describe_version": {
+          "const": 1
         },
-        "fs_read": {
-          "$ref": "#/definitions/permission"
+        "pack": {
+          "type": "object",
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
         },
-        "net": {
-          "$ref": "#/definitions/permission"
+        "kind": {
+          "type": "string",
+          "description": "namespace, policy, rule, shape or derive. More kinds may be added"
+        },
+        "fqn": {
+          "type": "string",
+          "description": "Unique together with kind, not on its own"
+        },
+        "item": {
+          "type": "object",
+          "description": "The entry the whole-pack document holds for the item"
+        },
+        "children": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "For a namespace, the FQNs of the namespaces directly below it; null for any other kind"
+        },
+        "attachments": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "For a rule, the names of the attachments it is exported with, in source order; null for any other kind"
         }
-      }
-    },
-    "metadata": {
-      "type": "object",
-      "description": "The [metadata] table. TOML dates and times become strings, and 1.0 becomes 1",
-      "additionalProperties": true
-    },
-    "data": {
-      "type": "array",
-      "description": "The data the pack declares, whether or not anything reads it. Sorted by name, then fqn, null first",
-      "items": {
-        "type": "object",
-        "required": [
-          "name",
-          "fqn",
-          "exported",
-          "type",
-          "default",
-          "max_age",
-          "read_by",
-          "location"
-        ],
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Unique together with fqn, not on its own"
-          },
-          "fqn": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "null when the entry has none, as for the manifest's [data] table, whose entries belong to the whole pack"
-          },
-          "exported": {
-            "type": "boolean",
-            "description": "Whether every namespace of the pack can read it"
-          },
-          "type": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The type the data itself is declared with; null when it has none. A reader may state its own, see read_by"
-          },
-          "default": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The file in the pack that supplies the value unless the deployment does, relative to the pack root; null when the pack has none"
-          },
-          "max_age": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "How stale a value may be before reads give unknown, as declared; null for no limit"
-          },
-          "read_by": {
-            "type": "array",
-            "description": "Every read of it, under the item the read is written in. Sorted by fqn, then kind, alias (null first) and location",
-            "items": {
-              "type": "object",
-              "required": [
-                "kind",
-                "fqn",
-                "alias",
-                "type",
-                "location"
-              ],
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "description": "policy: a read in a policy outside its derives. derive: a read in the body of a derive. More kinds may be added"
-                },
-                "fqn": {
-                  "type": "string"
-                },
-                "alias": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The name the reader gives it; null when it gives none"
-                },
-                "type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The type the reader states; null when it states none"
-                },
-                "location": {
-                  "$ref": "#/definitions/location"
-                }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "namespace"
               }
             }
           },
-          "location": {
-            "description": "null when it is not declared in a source file, as for an entry of the manifest",
-            "oneOf": [
-              {
-                "$ref": "#/definitions/location"
+          "then": {
+            "properties": {
+              "item": {
+                "$ref": "#/definitions/namespace"
               },
-              {
+              "children": {
+                "type": "array"
+              },
+              "attachments": {
                 "type": "null"
               }
-            ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "policy"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "item": {
+                "$ref": "#/definitions/policy"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "rule"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "item": {
+                "$ref": "#/definitions/rule"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shape"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "item": {
+                "$ref": "#/definitions/shape"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "derive"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "item": {
+                "$ref": "#/definitions/derive"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
+              }
+            }
           }
         }
-      }
+      ]
     },
-    "summary": {
-      "type": "object",
-      "required": [
-        "namespaces",
-        "policies",
-        "rules",
-        "exported_decisions",
-        "shapes",
-        "derives",
-        "facts",
-        "data"
-      ],
-      "properties": {
-        "namespaces": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "policies": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "rules": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "exported_decisions": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "shapes": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "derives": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "facts": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "data": {
-          "type": "integer",
-          "minimum": 0
-        }
-      }
-    },
-    "namespaces": {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/namespace"
-      }
-    }
-  },
-  "definitions": {
     "location": {
       "type": "object",
       "required": [
@@ -735,36 +926,7 @@
         "rules": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "fqn",
-              "exported",
-              "type",
-              "location"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "fqn": {
-                "type": "string",
-                "description": "Unique together with the kind of item, not on its own"
-              },
-              "exported": {
-                "type": "boolean"
-              },
-              "type": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The declared type"
-              },
-              "location": {
-                "$ref": "#/definitions/location"
-              }
-            }
+            "$ref": "#/definitions/rule"
           }
         },
         "imports": {
@@ -824,6 +986,38 @@
             }
           },
           "description": "Sorted by rule"
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": [
+        "name",
+        "fqn",
+        "exported",
+        "type",
+        "location"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fqn": {
+          "type": "string",
+          "description": "Unique together with the kind of item, not on its own"
+        },
+        "exported": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The declared type"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
         }
       }
     }
