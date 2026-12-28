@@ -28,6 +28,7 @@ func Setup(ctx context.Context, version string) *cling.CLI {
 	addValidateCmd(cli)
 	addFmtCmd(cli)
 	addBenchCmd(cli)
+	addPackCmd(cli)
 
 	return cli
 }

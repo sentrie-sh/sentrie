@@ -1,0 +1,726 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "sentrie pack describe",
+  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, so consumers must ignore fields they do not know. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
+  "type": "object",
+  "required": [
+    "describe_version",
+    "pack",
+    "engine",
+    "permissions",
+    "metadata",
+    "data",
+    "summary",
+    "namespaces"
+  ],
+  "properties": {
+    "describe_version": {
+      "const": 1
+    },
+    "pack": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "description",
+        "license",
+        "repository",
+        "authors"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "engine": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The [engine] version constraint"
+    },
+    "permissions": {
+      "type": "object",
+      "required": [
+        "env",
+        "fs_read",
+        "net"
+      ],
+      "properties": {
+        "env": {
+          "$ref": "#/definitions/permission"
+        },
+        "fs_read": {
+          "$ref": "#/definitions/permission"
+        },
+        "net": {
+          "$ref": "#/definitions/permission"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "The [metadata] table, verbatim",
+      "additionalProperties": true
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "declarations"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the pack root"
+          },
+          "declarations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "policy",
+                "type"
+              ],
+              "properties": {
+                "policy": {
+                  "type": "string",
+                  "description": "FQN of the policy"
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The data declarations that read this entry"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "namespaces",
+        "policies",
+        "rules",
+        "exported_decisions",
+        "shapes",
+        "derives",
+        "facts"
+      ],
+      "properties": {
+        "namespaces": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policies": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rules": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exported_decisions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shapes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "derives": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "facts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "namespaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/namespace"
+      }
+    }
+  },
+  "definitions": {
+    "location": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Relative to the pack root, with forward slashes"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Counted in Unicode code points"
+        }
+      }
+    },
+    "permission": {
+      "type": "object",
+      "required": [
+        "declared",
+        "enforced"
+      ],
+      "properties": {
+        "declared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enforced": {
+          "type": "boolean",
+          "description": "False means the declaration gates nothing and must not be presented as a guarantee"
+        }
+      }
+    },
+    "namespace": {
+      "type": "object",
+      "required": [
+        "name",
+        "location",
+        "files",
+        "shapes",
+        "derives",
+        "policies"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The FQN"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/shape"
+          }
+        },
+        "derives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/derive"
+          }
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/policy"
+          }
+        }
+      }
+    },
+    "shape": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "name",
+            "fqn",
+            "exported",
+            "location",
+            "alias_of"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "fqn": {
+              "type": "string",
+              "description": "Unique together with the kind of item, not on its own"
+            },
+            "exported": {
+              "type": "boolean"
+            },
+            "location": {
+              "$ref": "#/definitions/location"
+            },
+            "alias_of": {
+              "type": "string",
+              "description": "The aliased type, as source text"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "name",
+            "fqn",
+            "exported",
+            "location",
+            "with",
+            "open",
+            "fields"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "fqn": {
+              "type": "string",
+              "description": "Unique together with the kind of item, not on its own"
+            },
+            "exported": {
+              "type": "boolean"
+            },
+            "location": {
+              "$ref": "#/definitions/location"
+            },
+            "with": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "FQN of the shape this one is composed with"
+            },
+            "open": {
+              "type": "boolean",
+              "description": "Whether undeclared fields are accepted"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/field"
+              },
+              "description": "Own and composed fields, sorted by name"
+            }
+          }
+        }
+      ]
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "required",
+        "constraints",
+        "location"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "args"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "Source text"
+                }
+              }
+            }
+          },
+          "description": "Constraints on the field's own type, in source order. Those on a union member or an element type appear only in type"
+        },
+        "declared_in": {
+          "type": "string",
+          "description": "FQN of the shape that declares the field, when it was composed in"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        }
+      }
+    },
+    "derive": {
+      "type": "object",
+      "required": [
+        "name",
+        "fqn",
+        "exported",
+        "location",
+        "parameters",
+        "returns"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fqn": {
+          "type": "string",
+          "description": "Unique together with the kind of item, not on its own"
+        },
+        "exported": {
+          "type": "boolean"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "type",
+              "required"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "In source order"
+        },
+        "returns": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "name",
+        "fqn",
+        "location",
+        "title",
+        "description",
+        "version",
+        "tags",
+        "facts",
+        "data",
+        "uses",
+        "shapes",
+        "derives",
+        "rules",
+        "imports",
+        "exports"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fqn": {
+          "type": "string",
+          "description": "Unique together with the kind of item, not on its own"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "value"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "In source order; a key may repeat"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "alias",
+              "type",
+              "required",
+              "has_default",
+              "location"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The key a caller supplies the fact under"
+              },
+              "alias": {
+                "type": "string"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "has_default": {
+                "type": "boolean"
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          }
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "alias",
+              "type",
+              "location"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "alias": {
+                "type": "string"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          }
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "module",
+              "alias",
+              "kind",
+              "location"
+            ],
+            "properties": {
+              "module": {
+                "type": "string"
+              },
+              "alias": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "builtin",
+                  "local"
+                ]
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          },
+          "description": "Sorted by alias"
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/shape"
+          }
+        },
+        "derives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/derive"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "fqn",
+              "exported",
+              "type",
+              "location"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "fqn": {
+                "type": "string",
+                "description": "Unique together with the kind of item, not on its own"
+              },
+              "exported": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The declared type"
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          }
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rule",
+              "target",
+              "with",
+              "location"
+            ],
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "description": "FQN of the imported rule"
+              },
+              "with": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          },
+          "description": "Sorted by rule"
+        },
+        "exports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rule",
+              "attachments",
+              "location"
+            ],
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "In source order"
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          },
+          "description": "Sorted by rule"
+        }
+      }
+    }
+  }
+}

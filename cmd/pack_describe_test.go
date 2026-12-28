@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+// SPDX-License-Identifier: Apache-2.0
+
+package cmd
+
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/xeipuuv/gojsonschema"
+)
+
+// updateDescribe rewrites the golden files:
+// go test ./cmd -run TestCmdTestSuite/TestPackDescribe -update-describe
+//
+//nolint:gochecknoglobals
+var updateDescribe = flag.Bool("update-describe", false, "rewrite the pack describe golden files")
+
+const (
+	describeFixture = "testdata/describe/pack"
+	describeExample = "../example_pack"
+)
+
+// runPack runs `sentrie pack <args>` and returns both streams.
+func (s *CmdTestSuite) runPack(args ...string) (stdout, stderr string, err error) {
+	s.T().Helper()
+	stderr = s.captureStderr(func() {
+		stdout = s.captureStdout(func() {
+			err = Execute(s.T().Context(), Setup(s.T().Context(), "test"), append([]string{"sentrie", "pack"}, args...))
+		})
+	})
+	return stdout, stderr, err
+}
+
+func (s *CmdTestSuite) describe(dir string, args ...string) string {
+	s.T().Helper()
+	out, _, err := s.runPack(append([]string{"describe", "--pack-location", dir}, args...)...)
+	s.Require().NoError(err)
+	return out
+}
+
+func (s *CmdTestSuite) TestPackDescribeGolden() {
+	for name, dir := range map[string]string{"pack": describeFixture, "example_pack": describeExample} {
+		s.Run(name, func() {
+			out := s.describe(dir, "--format", "json")
+			golden := filepath.Join("testdata", "describe", name+".golden.json")
+			if *updateDescribe {
+				s.Require().NoError(os.WriteFile(golden, []byte(out), 0o600))
+			}
+			want, err := os.ReadFile(golden)
+			s.Require().NoError(err)
+			s.Equal(string(want), out)
+		})
+	}
+}
+
+// closeObjects sets additionalProperties to false on every object that lists
+// its properties. The published schema leaves them open, because adding a field
+// is not breaking; here an undocumented field must fail.
+func closeObjects(node any) {
+	switch n := node.(type) {
+	case map[string]any:
+		if _, ok := n["properties"].(map[string]any); ok {
+			n["additionalProperties"] = false
+		}
+		for _, v := range n {
+			closeObjects(v)
+		}
+	case []any:
+		for _, v := range n {
+			closeObjects(v)
+		}
+	}
+}
+
+func (s *CmdTestSuite) TestPackDescribeMatchesSchema() {
+	raw, err := os.ReadFile("pack_describe.schema.json")
+	s.Require().NoError(err)
+	var strict map[string]any
+	s.Require().NoError(json.Unmarshal(raw, &strict))
+	closeObjects(strict)
+
+	for name, schema := range map[string]gojsonschema.JSONLoader{
+		"published": gojsonschema.NewBytesLoader(raw),
+		"strict":    gojsonschema.NewGoLoader(strict),
+	} {
+		for _, dir := range []string{describeFixture, describeExample} {
+			s.Run(name+" "+filepath.Base(dir), func() {
+				result, err := gojsonschema.Validate(schema, gojsonschema.NewStringLoader(s.describe(dir, "--format", "json")))
+				s.Require().NoError(err)
+				s.Empty(result.Errors())
+			})
+		}
+	}
+}
+
+func (s *CmdTestSuite) TestPackDescribeIsTheSameFromAnyDirectory() {
+	first := s.describe(describeFixture, "--format", "json")
+
+	copied := filepath.Join(s.T().TempDir(), "elsewhere")
+	s.Require().NoError(os.CopyFS(copied, os.DirFS(describeFixture)))
+	s.Equal(first, s.describe(copied, "--format", "json"), "a copy in another place")
+
+	s.T().Chdir(filepath.Join(copied, "checks"))
+	s.Equal(first, s.describe("..", "--format", "json"), "another working directory")
+	s.Equal(first, s.describe(".", "--format", "json"), "the manifest found in a parent directory")
+}
+
+func (s *CmdTestSuite) TestPackDescribeRejectsAnInvalidPack() {
+	const typedData = "namespace a\npolicy p {\n  data roles: list[string]\n  rule ok = true\n  export decision of ok\n}\n"
+	for name, dir := range map[string]string{
+		"syntax":     s.writeTestPack("namespace a\npolicy {"),
+		"validation": s.writeTestPack("namespace a\npolicy p {\n  rule ok = missing\n  export decision of ok\n}\n"),
+		"data type": s.writeDataPackDir("roles = \"roles.json\"\n", map[string]string{
+			"roles.json": `{"admin": 1}`, "policy.sentrie": typedData,
+		}),
+	} {
+		s.Run(name, func() {
+			out, _, err := s.runPack("describe", "--pack-location", dir)
+			s.Error(err)
+			s.Empty(out)
+		})
+	}
+}
+
+func (s *CmdTestSuite) TestPackDescribeKeepsWarningsOffStdout() {
+	out, stderr, err := s.runPack("describe", "--pack-location", describeFixture, "--format", "json")
+	s.Require().NoError(err)
+	s.True(json.Valid([]byte(out)))
+	s.Contains(stderr, `warning: pack permission "net" is declared but not enforced`)
+	s.NotContains(out, "warning:")
+}
+
+func (s *CmdTestSuite) TestPackDescribeEngineConstraint() {
+	SetEngineVersion("0.0.4")
+	defer SetEngineVersion("")
+	out, _, err := s.runPack("describe", "--pack-location", describeFixture)
+	s.ErrorContains(err, "pack requires sentrie >=0.0.5")
+	s.Empty(out)
+	s.Contains(s.describe(describeFixture, "--skip-engine-check"), `"name": "describe-fixture"`)
+}
+
+func (s *CmdTestSuite) TestPackDescribeCompilesNoTypeScript() {
+	dir := s.writeTestPack("namespace a\npolicy p {\n  use { f } from \"./broken\" as m\n  rule ok = m.f()\n  export decision of ok\n}\n")
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "broken.ts"), []byte("export function f( {{{"), 0o600))
+	s.Contains(s.describe(dir), `"module": "./broken"`)
+}
+
+func (s *CmdTestSuite) TestPackDescribeArguments() {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{}, "pack needs a subcommand"},
+		{[]string{"descrbe"}, `pack has no subcommand "descrbe"`},
+		{[]string{"describe", "a/b", "--pack-location", describeFixture}, `takes no arguments, got "a/b"`},
+		{[]string{"describe", "--pack-location", describeFixture, "--format", "xml"}, `unknown --format "xml"`},
+	} {
+		s.Run(strings.Join(tc.args, " "), func() {
+			out, _, err := s.runPack(tc.args...)
+			s.ErrorContains(err, tc.want)
+			s.Empty(out)
+		})
+	}
+}

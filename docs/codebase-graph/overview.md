@@ -341,6 +341,7 @@ graph TD
 
 ### Module / File
 
+- [[cmd.pack_describe]] - the `sentrie pack describe` document
 - [[api.net]] - listen address resolution
 - [[box.set]] - set values and set algebra
 - [[index.builtin_kind]] - builtin kind inference

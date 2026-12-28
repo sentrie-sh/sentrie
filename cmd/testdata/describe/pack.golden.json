@@ -1,0 +1,525 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0",
+    "description": "Covers what example_pack does not: <derives>, imports & data",
+    "license": "Apache-2.0",
+    "repository": "",
+    "authors": {
+      "Adam": "adam@example.com",
+      "Zoe": "zoe@example.com"
+    }
+  },
+  "engine": ">=0.0.5",
+  "permissions": {
+    "env": {
+      "declared": [
+        "REGION"
+      ],
+      "enforced": true
+    },
+    "fs_read": {
+      "declared": [],
+      "enforced": false
+    },
+    "net": {
+      "declared": [
+        "https://a.example.com",
+        "https://b.example.com"
+      ],
+      "enforced": false
+    }
+  },
+  "metadata": {
+    "limits": {
+      "ratio": 0.5,
+      "rows": 10
+    },
+    "reviewed": "2026-01-31"
+  },
+  "data": [
+    {
+      "name": "roles",
+      "path": "data/roles.json",
+      "declarations": [
+        {
+          "policy": "acme/access/audit",
+          "type": null
+        },
+        {
+          "policy": "acme/access/gate",
+          "type": "dict[list[string]]"
+        }
+      ]
+    },
+    {
+      "name": "unused",
+      "path": "data/unused.json",
+      "declarations": []
+    }
+  ],
+  "summary": {
+    "namespaces": 1,
+    "policies": 2,
+    "rules": 5,
+    "exported_decisions": 3,
+    "shapes": 4,
+    "derives": 2,
+    "facts": 3
+  },
+  "namespaces": [
+    {
+      "name": "acme/access",
+      "location": {
+        "file": "access.sentrie",
+        "line": 4,
+        "column": 1
+      },
+      "files": [
+        "access.sentrie",
+        "checks/audit.sentrie"
+      ],
+      "shapes": [
+        {
+          "name": "Account",
+          "fqn": "acme/access/Account",
+          "exported": true,
+          "location": {
+            "file": "access.sentrie",
+            "line": 10,
+            "column": 1
+          },
+          "with": "acme/access/Base",
+          "open": true,
+          "fields": [
+            {
+              "name": "id",
+              "type": "string @length(8)",
+              "required": true,
+              "constraints": [
+                {
+                  "name": "length",
+                  "args": [
+                    "8"
+                  ]
+                }
+              ],
+              "declared_in": "acme/access/Base",
+              "location": {
+                "file": "access.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            },
+            {
+              "name": "limit",
+              "type": "number @min(1) @max(100)",
+              "required": true,
+              "constraints": [
+                {
+                  "name": "min",
+                  "args": [
+                    "1"
+                  ]
+                },
+                {
+                  "name": "max",
+                  "args": [
+                    "100"
+                  ]
+                }
+              ],
+              "location": {
+                "file": "access.sentrie",
+                "line": 12,
+                "column": 3
+              }
+            },
+            {
+              "name": "note",
+              "type": "list[string @maxlength(20)]",
+              "required": false,
+              "constraints": [],
+              "location": {
+                "file": "access.sentrie",
+                "line": 13,
+                "column": 3
+              }
+            },
+            {
+              "name": "tier",
+              "type": "string | number @min(1) @max(3)",
+              "required": true,
+              "constraints": [],
+              "location": {
+                "file": "access.sentrie",
+                "line": 11,
+                "column": 3
+              }
+            }
+          ]
+        },
+        {
+          "name": "Base",
+          "fqn": "acme/access/Base",
+          "exported": false,
+          "location": {
+            "file": "access.sentrie",
+            "line": 6,
+            "column": 1
+          },
+          "with": null,
+          "open": false,
+          "fields": [
+            {
+              "name": "id",
+              "type": "string @length(8)",
+              "required": true,
+              "constraints": [
+                {
+                  "name": "length",
+                  "args": [
+                    "8"
+                  ]
+                }
+              ],
+              "location": {
+                "file": "access.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            }
+          ]
+        },
+        {
+          "name": "Region",
+          "fqn": "acme/access/Region",
+          "exported": false,
+          "location": {
+            "file": "access.sentrie",
+            "line": 17,
+            "column": 1
+          },
+          "alias_of": "string @minlength(2)"
+        }
+      ],
+      "derives": [
+        {
+          "name": "over",
+          "fqn": "acme/access/over",
+          "exported": true,
+          "location": {
+            "file": "access.sentrie",
+            "line": 21,
+            "column": 1
+          },
+          "parameters": [
+            {
+              "name": "value",
+              "type": "number @min(0)",
+              "required": true
+            },
+            {
+              "name": "limit",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "slack",
+              "type": "number",
+              "required": false
+            }
+          ],
+          "returns": "boolean"
+        }
+      ],
+      "policies": [
+        {
+          "name": "audit",
+          "fqn": "acme/access/audit",
+          "location": {
+            "file": "checks/audit.sentrie",
+            "line": 6,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "subject",
+              "alias": "subject",
+              "type": "document",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "checks/audit.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            }
+          ],
+          "data": [
+            {
+              "name": "roles",
+              "alias": "roles",
+              "type": null,
+              "location": {
+                "file": "checks/audit.sentrie",
+                "line": 8,
+                "column": 3
+              }
+            }
+          ],
+          "uses": [],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "gate",
+              "fqn": "acme/access/audit/gate",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "checks/audit.sentrie",
+                "line": 10,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [
+            {
+              "rule": "gate",
+              "target": "acme/access/gate/allow",
+              "with": [
+                "region",
+                "who"
+              ],
+              "location": {
+                "file": "checks/audit.sentrie",
+                "line": 10,
+                "column": 15
+              }
+            }
+          ],
+          "exports": [
+            {
+              "rule": "gate",
+              "attachments": [],
+              "location": {
+                "file": "checks/audit.sentrie",
+                "line": 14,
+                "column": 3
+              }
+            }
+          ]
+        },
+        {
+          "name": "gate",
+          "fqn": "acme/access/gate",
+          "location": {
+            "file": "access.sentrie",
+            "line": 27,
+            "column": 1
+          },
+          "title": "Access gate",
+          "description": "Decides who gets in",
+          "version": "1.4.0",
+          "tags": [
+            {
+              "key": "team",
+              "value": "platform"
+            },
+            {
+              "key": "area",
+              "value": "access"
+            },
+            {
+              "key": "area",
+              "value": "accounts"
+            }
+          ],
+          "facts": [
+            {
+              "name": "region",
+              "alias": "region",
+              "type": "Region",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "access.sentrie",
+                "line": 36,
+                "column": 3
+              }
+            },
+            {
+              "name": "who",
+              "alias": "account",
+              "type": "Account",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "access.sentrie",
+                "line": 35,
+                "column": 3
+              }
+            }
+          ],
+          "data": [
+            {
+              "name": "roles",
+              "alias": "table",
+              "type": "dict[list[string]]",
+              "location": {
+                "file": "access.sentrie",
+                "line": 37,
+                "column": 3
+              }
+            }
+          ],
+          "uses": [
+            {
+              "module": "@sentrie/hash",
+              "alias": "hash",
+              "kind": "builtin",
+              "location": {
+                "file": "access.sentrie",
+                "line": 39,
+                "column": 3
+              }
+            },
+            {
+              "module": "./helper",
+              "alias": "local",
+              "kind": "local",
+              "location": {
+                "file": "access.sentrie",
+                "line": 40,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [
+            {
+              "name": "Verdict",
+              "fqn": "acme/access/gate/Verdict",
+              "exported": false,
+              "location": {
+                "file": "access.sentrie",
+                "line": 42,
+                "column": 3
+              },
+              "with": null,
+              "open": false,
+              "fields": [
+                {
+                  "name": "ok",
+                  "type": "boolean",
+                  "required": true,
+                  "constraints": [],
+                  "location": {
+                    "file": "access.sentrie",
+                    "line": 43,
+                    "column": 5
+                  }
+                }
+              ]
+            }
+          ],
+          "derives": [
+            {
+              "name": "double",
+              "fqn": "acme/access/gate/double",
+              "exported": false,
+              "location": {
+                "file": "access.sentrie",
+                "line": 46,
+                "column": 3
+              },
+              "parameters": [
+                {
+                  "name": "n",
+                  "type": "number",
+                  "required": true
+                }
+              ],
+              "returns": "number"
+            }
+          ],
+          "rules": [
+            {
+              "name": "Verdict",
+              "fqn": "acme/access/gate/Verdict",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "access.sentrie",
+                "line": 52,
+                "column": 3
+              }
+            },
+            {
+              "name": "allow",
+              "fqn": "acme/access/gate/allow",
+              "exported": true,
+              "type": "boolean",
+              "location": {
+                "file": "access.sentrie",
+                "line": 53,
+                "column": 3
+              }
+            },
+            {
+              "name": "known",
+              "fqn": "acme/access/gate/known",
+              "exported": false,
+              "type": null,
+              "location": {
+                "file": "access.sentrie",
+                "line": 51,
+                "column": 3
+              }
+            },
+            {
+              "name": "within",
+              "fqn": "acme/access/gate/within",
+              "exported": false,
+              "type": "boolean",
+              "location": {
+                "file": "access.sentrie",
+                "line": 50,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "Verdict",
+              "attachments": [],
+              "location": {
+                "file": "access.sentrie",
+                "line": 60,
+                "column": 3
+              }
+            },
+            {
+              "rule": "allow",
+              "attachments": [
+                "reason",
+                "area"
+              ],
+              "location": {
+                "file": "access.sentrie",
+                "line": 57,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

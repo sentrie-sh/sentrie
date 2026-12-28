@@ -9,7 +9,7 @@ tags: cli, entrypoint, orchestration, commands
 # Node: cmd (Command-Line Interface)
 
 ## 1. Architectural Role & Intent
-Defines the five user-facing commands and wires the loading pipeline behind each. Every command that touches a pack repeats the same five-step sequence - load pack, create index, load programs, add programs, validate - which makes this package the canonical reference for how the compilation pipeline is assembled in practice.
+Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `bench` and the `pack` group) and wires the loading pipeline behind each. Every command that touches a pack repeats the same five-step sequence - load pack, create index, load programs, add programs, validate - which makes this package the canonical reference for how the compilation pipeline is assembled in practice.
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -19,6 +19,7 @@ Defines the five user-facing commands and wires the loading pipeline behind each
 | `cmd` | `CALLS` | [[loader]] | `LoadPack` reads the manifest; `LoadPrograms` parses every policy file. |
 | `cmd` | `CALLS` | [[index]] | `CreateIndex`, `SetPack`, `AddProgram`, `Validate`, and `NondeterminismWarnings` in `validate`. |
 | `cmd` | `CALLS` | [[format]] | `fmt` runs `format.Source` on each `.sentrie` file it finds. |
+| `cmd` | `CALLS` | [[cmd.pack_describe]] | `pack describe` hands it the validated index and prints the document it returns. |
 | `cmd` | `READS_FROM` | [[runtime.js.registry]] | `validate` passes `js.IsNondeterministicExport` to the index's warning pass. |
 | `cmd` | `CALLS` | [[capabilities]] | `exec`, `serve`, `validate` and `bench` load `--capabilities`, run `index.CheckCapabilities`, and pass `runtime.WithCapabilities` to the executor. |
 | `cmd` | `CALLS` | [[runtime.executor]] | `NewExecutor`, then `ExecPolicy` / `ExecRule`; `bench` calls them in a timed loop. |
@@ -29,7 +30,7 @@ Defines the five user-facing commands and wires the loading pipeline behind each
 ## 3. Interface Contracts & Public Surface
 
 - **Signature:** `Setup(ctx context.Context, version string) -> *cling.CLI`
-  - **Behavior:** Builds the CLI with pre-run and post-run debug logging and registers all five commands.
+  - **Behavior:** Builds the CLI with pre-run and post-run debug logging and registers every command.
   - **Side Effects:** None until run.
   - **Exceptions:** None.
 
@@ -47,6 +48,21 @@ Defines the five user-facing commands and wires the loading pipeline behind each
   - **Behavior:** After `LoadPack`, `checkEngine` (`cmd/engine.go`) compares the pack's `[engine] sentrie` constraint with the running binary's version, which `main` hands over with `SetEngineVersion`. Comparison is strict semver: a prerelease sorts before its release, so `0.0.5-rc1` does not satisfy `>=0.0.5` but does satisfy `>=0.0.4` (the constraint is copied with `IncludePrerelease` set, because Masterminds otherwise drops prereleases). A mismatch is an error naming the constraint and the binary version, under `validate` too. A dev or unversioned binary, one whose version is not semver, and one built from source (a Go pseudo-version, with or without a reachable tag, or a `+dirty` stamp) pass with a `warning:` line on stderr. A pack with no `[engine]` table passes silently. The flag skips the check.
   - **Side Effects:** Writes the warning to stderr.
   - **Exceptions:** The constraint mismatch error.
+
+- **Signature:** `validatePack(ctx, stderr, location, capabilitiesPath, skipEngineCheck) -> (*index.Index, error)`
+  - **Behavior:** The whole `validate` pipeline: load, engine check, index, `Validate`, then `newGrantedExecutor`, which also checks each `[data]` value against its declared types. `validate` and `pack describe` both call it, so a pack that one rejects the other rejects too. With an empty `capabilitiesPath` no TypeScript is compiled.
+  - **Side Effects:** Reads the pack; writes warnings to `stderr`.
+  - **Exceptions:** The first failing check.
+
+- **Signature:** `sentrie pack describe [--pack-location .] [--format json] [--skip-engine-check]` ([#337](https://github.com/sentrie-sh/sentrie/issues/337))
+  - **Behavior:** Validates the pack with `validatePack`, then prints what [[cmd.pack_describe]] reports. It evaluates nothing and takes no positional argument yet.
+  - **Side Effects:** The report on stdout; warnings on stderr.
+  - **Exceptions:** Any validation failure, with nothing on stdout; an unknown `--format`; a positional argument. `sentrie pack` alone or with an unknown subcommand is an error raised by `packCmd`, because cling hands an unknown child to its parent.
+
+- **Signature:** `packPermissions(p) -> []packPermission`
+  - **Behavior:** Every `[permissions]` kind with its declared values and whether it is enforced. The one place that says which kinds are enforced; the unenforced-permission warning and `pack describe` both read it.
+  - **Side Effects:** None.
+  - **Exceptions:** None.
 
 - **Signature:** `sentrie serve [--http-port 7529] [--pack-location ./] [--http-listen local] [--http-max-body-bytes 1048576] [--eval-timeout 10s] [--eval-max-timeout <d>]`
   - **Behavior:** Runs the full load-and-validate pipeline, constructs the executor, sets up listeners, starts serving in a goroutine, and blocks on context cancellation before stopping. The default port `7529` spells "PLCY" on a phone keypad.
