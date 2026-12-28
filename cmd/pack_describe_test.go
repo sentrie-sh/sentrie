@@ -149,6 +149,11 @@ func (s *CmdTestSuite) TestPackDescribeCompilesNoTypeScript() {
 	s.Contains(s.describe(dir), `"module": "./broken"`)
 }
 
+func (s *CmdTestSuite) TestPackDescribeDoesNotCallAnUnknownLibraryBuiltin() {
+	dir := s.writeTestPack("namespace a\npolicy p {\n  use { f } from @other/lib as m\n  rule ok = true\n  export decision of ok\n}\n")
+	s.Contains(s.describe(dir, "--format", "json"), `"kind": "unknown"`)
+}
+
 func (s *CmdTestSuite) TestPackDescribeArguments() {
 	for _, tc := range []struct {
 		args []string
@@ -165,4 +170,91 @@ func (s *CmdTestSuite) TestPackDescribeArguments() {
 			s.Empty(out)
 		})
 	}
+}
+
+// A field taken in through a chain of `with` names the shape that declares it,
+// not the direct base, and points at that declaration. A base or an import
+// target is resolved as validation resolves it.
+func (s *CmdTestSuite) TestPackDescribeResolvesAcrossNamespaces() {
+	dir := s.writeTestPack(`namespace app
+shape Top with lib/Mid {}
+shape S { outer: string }
+policy p {
+  use { f } from @local/helper as h
+  shape S { inner: string }
+  shape V with S {}
+  rule far = import decision ok from lib/base
+  export decision of far
+}
+`)
+	for name, content := range map[string]string{
+		"lib.sentrie": "namespace lib\nshape Root { id: string }\nshape Mid with Root {}\nexport shape Mid\n" +
+			"policy base {\n  rule ok = true\n  export decision of ok\n}\n",
+		"helper.ts": "export function f(): boolean { return true; }\n",
+	} {
+		s.Require().NoError(os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
+	}
+
+	// Decoded into local types: the embedded *shapeBody cannot be unmarshalled into.
+	type shape struct {
+		With   *string
+		Fields []struct {
+			Name       string
+			DeclaredIn string `json:"declared_in"`
+			Location   sourceLocation
+		}
+	}
+	var doc struct {
+		Namespaces []struct {
+			Shapes   []shape
+			Policies []struct {
+				Shapes  []shape
+				Uses    []useDescription
+				Imports []importDescription
+			}
+		}
+	}
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "--format", "json")), &doc))
+	s.Require().Len(doc.Namespaces, 2)
+	app := doc.Namespaces[0]
+
+	s.Require().Len(app.Shapes, 2)
+	top := app.Shapes[1]
+	s.Require().NotNil(top.With)
+	s.Equal("lib/Mid", *top.With)
+	s.Require().Len(top.Fields, 1)
+	s.Equal("lib/Root", top.Fields[0].DeclaredIn)
+	s.Equal("lib.sentrie", top.Fields[0].Location.File)
+	s.Equal(2, top.Fields[0].Location.Line)
+
+	s.Require().Len(app.Policies, 1)
+	p := app.Policies[0]
+	s.Require().Len(p.Shapes, 2)
+	local := p.Shapes[1]
+	s.Require().NotNil(local.With)
+	s.Equal("app/p/S", *local.With, "a policy shape shadows the namespace shape as a base")
+	s.Require().Len(local.Fields, 1)
+	s.Equal("inner", local.Fields[0].Name)
+
+	s.Require().Len(p.Uses, 1)
+	s.Equal("@local/helper", p.Uses[0].Module)
+	s.Equal("local", p.Uses[0].Kind)
+	s.Require().Len(p.Imports, 1)
+	s.Equal("lib/base/ok", p.Imports[0].Target)
+}
+
+// A pack with no optional table and no source file still matches the schema:
+// every collection is empty rather than null.
+func (s *CmdTestSuite) TestPackDescribeEmptyPackMatchesSchema() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "sentrie.pack.toml"), []byte(testPackToml), 0o600))
+	schema, err := os.ReadFile("pack_describe.schema.json")
+	s.Require().NoError(err)
+
+	result, err := gojsonschema.Validate(
+		gojsonschema.NewBytesLoader(schema),
+		gojsonschema.NewStringLoader(s.describe(dir, "--format", "json")),
+	)
+	s.Require().NoError(err)
+	s.Empty(result.Errors())
 }

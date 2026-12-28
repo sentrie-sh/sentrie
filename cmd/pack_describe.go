@@ -174,7 +174,7 @@ type policyDataDescription struct {
 type useDescription struct {
 	Module   string         `json:"module"`
 	Alias    string         `json:"alias"`
-	Kind     string         `json:"kind"` // "builtin" or "local"
+	Kind     string         `json:"kind"` // "builtin", "local" or "unknown"
 	Location sourceLocation `json:"location"`
 }
 
@@ -408,8 +408,12 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 		use := useDescription{Module: u.RelativeFrom, Alias: u.As, Kind: "local", Location: d.location(u.Span())}
 		if u.RelativeFrom == "" {
 			use.Module = "@" + strings.Join(u.LibFrom, "/")
-			if u.LibFrom[0] != "local" {
+			switch u.LibFrom[0] {
+			case "sentrie":
 				use.Kind = "builtin"
+			case "local":
+			default:
+				use.Kind = "unknown" // validation accepts it, but the runtime cannot load it
 			}
 		}
 		out.Uses = append(out.Uses, use)

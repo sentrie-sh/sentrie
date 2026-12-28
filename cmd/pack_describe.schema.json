@@ -605,8 +605,10 @@
               "kind": {
                 "enum": [
                   "builtin",
-                  "local"
-                ]
+                  "local",
+                  "unknown"
+                ],
+                "description": "builtin is an @sentrie module, local a file of the pack; unknown is any other library, which the engine cannot load"
               },
               "location": {
                 "$ref": "#/definitions/location"

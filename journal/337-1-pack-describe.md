@@ -31,3 +31,8 @@
 - The first cut was about 1,100 hand-written lines, over the 800-line guide. The text format moves to its own layer, `337-2-pack-describe-text`. This layer prints JSON only, and `--format` accepts only `json` until then.
 - The stack is now: 1. the document as JSON; 2. the text format; 3. one item by FQN with `--kind`; 4. `referenced_by` and what a rule reads.
 - The test agent and the reviewer of the implement, test and review loop run after this push, which supersedes the note above that they were not used.
+
+### 11:45 - Test agent pass and fix
+- The test agent added `TestPackDescribeResolvesAcrossNamespaces` and `TestPackDescribeEmptyPackMatchesSchema`, each proved to fail under a matching break.
+- It found that `use { x } from @foo/bar` was reported as `builtin`. Validation accepts such a module and the runtime then refuses to load it. Decision: `kind` is `unknown` for any library other than `@sentrie` and `@local`, since a reviewer must not read it as a trusted builtin.
+- _Model: claude-opus-5-6, subagents: 1x sonnet_
