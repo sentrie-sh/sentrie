@@ -31,7 +31,7 @@ func (idx *Index) checkImportWiths(ctx context.Context) error {
 				if !ok || imp == nil || len(imp.Withs) == 0 {
 					continue
 				}
-				nsName, polName := importTarget(policy, imp)
+				nsName, polName := ImportTarget(policy, imp)
 				target, err := idx.ResolvePolicy(nsName, polName)
 				if err != nil {
 					return fmt.Errorf("error resolving policy: %s: %w", err, xerr.ErrIndex)

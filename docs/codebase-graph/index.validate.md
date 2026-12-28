@@ -20,7 +20,7 @@ The gate every policy pack must pass before execution. `Validate` first settles 
 | `index.validate` | `DEPENDS_ON` | [[xerr]] | Emits `ErrInfiniteRecursion` and `ErrIndex`-wrapped cycle messages. |
 | `index.validate` | `CALLS` | [[index.is_resolve]] | Runs before every check, so none of them reads a shape name on the right of `is` as a value reference. |
 | `index.validate` | `CALLS` | [[index.expr_walk]] | `addNodes` descends into every expression kind through `forEachExprChild`, so a cycle cannot hide behind a kind the harvester forgot. |
-| `index.validate` | `CALLS` | [[index.shape]] | `detectShapeCycle` takes each `with` edge from `resolveWithBase`, the resolution hydration uses. |
+| `index.validate` | `CALLS` | [[index.shape]] | `detectShapeCycle` takes each `with` edge from `ResolveWithBase`, the resolution hydration uses. |
 | `index.validate` | `CALLS` | [[index.shape_refs]] | Right after `is` resolution: every shape named in a fact, let, shape, derive or lambda signature, or cast must be visible from its site. |
 | `index.validate` | `CALLS` | [[index.self_reference]] | Second check, right after reference cycles: a rule or let that reads itself, resolved by scope. |
 | `index.validate` | `CALLS` | [[index.ident_check]] | Third check: every identifier evaluated as a value must name something at its site. |
@@ -65,9 +65,9 @@ The gate every policy pack must pass before execution. `Validate` first settles 
   - **Exceptions:** Policy resolution failures; `detected cyclic dependency in rules: a -> b -> a`.
 
 - **Signature:** `(*Index).detectShapeCycle(ctx) -> (dag.G[*Shape], error)`
-  - **Behavior:** Adds namespace and policy shapes as nodes, then adds a `with` edge for each. Namespace and policy shapes alike get their edge from `addShapeBaseEdge`, which resolves the base with `resolveWithBase` ([[index.shape]]), the same resolution hydration uses.
+  - **Behavior:** Adds namespace and policy shapes as nodes, then adds a `with` edge for each. Namespace and policy shapes alike get their edge from `addShapeBaseEdge`, which resolves the base with `ResolveWithBase` ([[index.shape]]), the same resolution hydration uses.
   - **Side Effects:** None directly.
-  - **Exceptions:** Any `resolveWithBase` error (not found, not exported, must be qualified); `error adding edge` (a shape composing with itself); `detected cyclic dependencies in shapes: …`.
+  - **Exceptions:** Any `ResolveWithBase` error (not found, not exported, must be qualified); `error adding edge` (a shape composing with itself); `detected cyclic dependencies in shapes: …`.
 
 - **Signature:** `String` - a `string` alias with a `String()` method
   - **Behavior:** Adapts plain identifier names to the `dag` package's node constraint.
