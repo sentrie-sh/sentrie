@@ -670,7 +670,7 @@
                   "string",
                   "null"
                 ],
-                "description": "The fqn of the entry in the top-level data; null when the entry has none, and name alone identifies it"
+                "description": "The fqn of the entry in the top-level data; null when the entry has none, and it is then the entry with this name and a null fqn"
               },
               "alias": {
                 "type": [

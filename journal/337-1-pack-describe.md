@@ -65,3 +65,9 @@
 - Decision: a read counts only under the item it is written in. A policy's `data` leaves out what its derives read. Stated in the schema, because choosing later would redefine the field.
 - Ties are now defined (null first, then location), `default` is cleaned (`./x` prints as `x`), and descriptions no longer say that every entry is read.
 - _Model: claude-opus-5-6, subagents: 1x opus_
+
+### 11:35 - #339 keeps its original design, and second review round
+- The user decided that #339 stays as first written: the manifest `[data]` table and the policy-scoped `data` declaration are removed when it lands. Authors declare data in code and refer to it by name, detached from how a run fills it. This settles the question the entry above left open. The contract is unchanged by it.
+- The reviewer found one untrue sentence: a null `target` was said to identify an entry by name alone, which fails when an entry with an FQN has the same name. It now says the entry has that name and a null `fqn`. The reviewer asked for no further round after that.
+- Left for #339, since nothing emits the values yet: the text format printing a read's `target`, and whether an entry with an FQN is exported.
+- _Model: claude-opus-5-6, subagents: 1x opus (continued)_

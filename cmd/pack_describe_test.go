@@ -326,3 +326,10 @@ func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
 	}
 	s.Equal([]string{"a/b/c first b.sentrie:4", "a/b/c second b.sentrie:3", "a/z roles a.sentrie:3"}, got)
 }
+
+func (s *CmdTestSuite) TestCompareNullablePutsNullFirst() {
+	s.Zero(compareNullable(nil, nil))
+	s.Negative(compareNullable(nil, new("a")))
+	s.Positive(compareNullable(new("a"), nil))
+	s.Negative(compareNullable(new("a"), new("b")))
+}

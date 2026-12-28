@@ -516,19 +516,16 @@ func declared(s string) *string {
 	return &s
 }
 
-// compareNullable orders nil before any string.
+// compareNullable orders nil before any name. A name is never empty.
 func compareNullable(a, b *string) int {
-	if a == nil || b == nil {
-		return cmp.Compare(btoi(a != nil), btoi(b != nil))
+	var x, y string
+	if a != nil {
+		x = *a
 	}
-	return cmp.Compare(*a, *b)
-}
-
-func btoi(b bool) int {
-	if b {
-		return 1
+	if b != nil {
+		y = *b
 	}
-	return 0
+	return cmp.Compare(x, y)
 }
 
 func compareLocations(a, b sourceLocation) int {
