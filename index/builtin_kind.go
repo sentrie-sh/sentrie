@@ -4,7 +4,6 @@
 package index
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/sentrie-sh/sentrie/ast"
@@ -19,11 +18,10 @@ type kindCheckCtx struct {
 	policy *Policy
 	derive *Derive
 	scope  map[string]bindingInfo
-	// params are the parameters of every enclosing lambda outside a derive
-	// body. A block let of the same name replaces one in scope, but not at
-	// runtime.
-	params map[string]struct{}
-	owner  any // the declaration the expression is written in, see Reference.From
+	// lambdas are the enclosing lambdas. A block let named like a parameter of
+	// one replaces it in scope, but does not hide it at runtime.
+	lambdas []*ast.LambdaExpression
+	owner   any // the declaration the expression is written in, see Reference.From
 }
 
 type bindingInfo struct {
@@ -174,13 +172,7 @@ func (k *kindCheckCtx) pushLambdaScope(lam *ast.LambdaExpression) *kindCheckCtx 
 	}
 	child := *k
 	child.scope = scope
-	child.params = maps.Clone(k.params)
-	if child.params == nil {
-		child.params = make(map[string]struct{}, len(lam.Params))
-	}
-	for _, p := range lam.Params {
-		child.params[p] = struct{}{}
-	}
+	child.lambdas = append(slices.Clip(k.lambdas), lam)
 	return &child
 }
 

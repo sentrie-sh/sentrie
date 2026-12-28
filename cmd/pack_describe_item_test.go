@@ -379,3 +379,36 @@ func (s *CmdTestSuite) TestPackDescribeReferencedBy() {
 	}
 	s.Contains(s.describe(dir, "a/b/p/top"), "used by      rule c/q/r (other.sentrie:4:12)\n")
 }
+
+// Data is read like a fact, lambda lets that call each other are each followed
+// once, and a derive is named as the place of its own references.
+func (s *CmdTestSuite) TestPackDescribeReadsThroughRecursiveLets() {
+	dir := s.writeDataPackDir("roles = \"roles.json\"\n", map[string]string{
+		"roles.json": `{}`,
+		"policy.sentrie": `namespace a
+derive one = (n: number): number => { yield n }
+derive two = (n: number): number => { yield one(n) }
+policy p {
+  fact limit: number
+  data roles
+  let ping = (n: number) => { yield n == 0 or pong(n - 1) }
+  let pong = (n: number) => { yield ping(n) and roles is defined }
+  rule r = ping(limit)
+  export decision of r
+}
+`,
+	})
+	var doc struct {
+		Reads        map[string][]struct{ Name string }
+		ReferencedBy []itemReference `json:"referenced_by"`
+	}
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "a/p/r", "--format", "json")), &doc))
+	s.Require().Len(doc.Reads["facts"], 1)
+	s.Equal("limit", doc.Reads["facts"][0].Name)
+	s.Require().Len(doc.Reads["data"], 1)
+	s.Equal("roles", doc.Reads["data"][0].Name)
+
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "a/one", "--format", "json")), &doc))
+	s.Require().Len(doc.ReferencedBy, 1)
+	s.Equal("derive a/two", doc.ReferencedBy[0].Kind+" "+doc.ReferencedBy[0].FQN)
+}

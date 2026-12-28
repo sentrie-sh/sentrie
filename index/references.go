@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/sentrie-sh/sentrie/ast"
 	"github.com/sentrie-sh/sentrie/tokens"
@@ -93,7 +94,9 @@ func (idx *Index) References(ctx context.Context) ([]Reference, error) {
 				inCallee[part] = struct{}{}
 				return nil
 			})
-			if d, ok := idx.DerivesByFQN[ast.SlashCalleeFQNS(n.Callee)]; ok {
+			// The runtime reads a/b(x) as a division, not as a derive's FQN.
+			fqn := ast.SlashCalleeFQNS(n.Callee)
+			if d, ok := idx.DerivesByFQN[fqn]; ok && strings.Count(fqn, ast.FQNSeparator) >= 2 {
 				at := n.Callee.Span()
 				// The span of a/b/c starts at its last slash.
 				first := n.Callee
@@ -127,13 +130,11 @@ func (idx *Index) References(ctx context.Context) ([]Reference, error) {
 	return slices.Compact(out), nil
 }
 
-// newReference fills in Policy: the owner's own, or site for a statement that
-// does not know its policy.
+// newReference fills in Policy. A shape or derive knows its own, since site is a
+// stand-in for one at namespace level; anything else is declared in site.
 func newReference(from any, site *Policy, to any, at tokens.Range) Reference {
 	policy := site
 	switch from := from.(type) {
-	case *Rule:
-		policy = from.Policy
 	case *Shape:
 		policy = from.Policy
 	case *Derive:
@@ -149,7 +150,7 @@ func newReference(from any, site *Policy, to any, at tokens.Range) Reference {
 func (k *kindCheckCtx) resolveDeclaration(name string) any {
 	info, bound := k.scope[name]
 	if k.derive == nil {
-		if _, ok := k.params[name]; ok {
+		if slices.ContainsFunc(k.lambdas, func(lam *ast.LambdaExpression) bool { return slices.Contains(lam.Params, name) }) {
 			return nil
 		}
 		if data, ok := k.policy.Data[name]; ok {

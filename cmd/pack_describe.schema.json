@@ -372,7 +372,7 @@
         },
         "referenced_by": {
           "type": "array",
-          "description": "Every place in the pack that references the item, sorted by fqn, kind and location: rules that read or import a rule, types and `with` clauses that name a shape, calls to a derive. An export is not a reference. For a policy or namespace, the references from outside it to something it holds",
+          "description": "Every place in the pack that references the item, sorted by fqn, kind and location: rules that read or import a rule, types and `with` clauses that name a shape, calls to a derive or its use as a value. An export is not a reference. For a policy or namespace, the references from outside it to something it holds",
           "items": {
             "type": "object",
             "required": [

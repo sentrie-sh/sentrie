@@ -11,9 +11,9 @@ import (
 	"github.com/sentrie-sh/sentrie/parser"
 )
 
-// references returns the references of the sources as "from -> to @line:column",
-// each source being a file of its own.
-func (s *IndexTestSuite) references(sources ...string) []string {
+// parsedReferences returns the references of the sources, each being a file of
+// its own.
+func (s *IndexTestSuite) parsedReferences(sources ...string) []Reference {
 	s.T().Helper()
 	ctx := s.T().Context()
 	idx := CreateIndex()
@@ -26,6 +26,12 @@ func (s *IndexTestSuite) references(sources ...string) []string {
 	s.Require().NoError(idx.Validate(ctx))
 	refs, err := idx.References(ctx)
 	s.Require().NoError(err)
+	return refs
+}
+
+// references returns the references of the sources as "from -> to @line:column".
+func (s *IndexTestSuite) references(sources ...string) []string {
+	s.T().Helper()
 	name := func(decl any) string {
 		switch d := decl.(type) {
 		case *Rule:
@@ -44,7 +50,7 @@ func (s *IndexTestSuite) references(sources ...string) []string {
 		return fmt.Sprintf("%T", decl)
 	}
 	out := []string{}
-	for _, r := range refs {
+	for _, r := range s.parsedReferences(sources...) {
 		out = append(out, fmt.Sprintf("%s -> %s @%d:%d", name(r.From), name(r.To), r.At.From.Line, r.At.From.Column))
 	}
 	return out
@@ -98,6 +104,11 @@ policy p {
 	}
 }
 
+// The runtime needs three segments to read a slash callee as a derive's FQN.
+func (s *IndexTestSuite) TestReferencesIgnoreATwoSegmentCallee() {
+	s.Empty(s.references("namespace a\nderive d = (n: number) => { yield n }\npolicy p {\n  rule r = a/d(1) == 1\n  export decision of r\n}\n"))
+}
+
 func (s *IndexTestSuite) TestReferencesAreAttributedAndLocated() {
 	s.Equal([]string{
 		"shape T -> shape S @3:14",
@@ -139,4 +150,23 @@ policy p2 {
   export decision of i
 }
 `))
+}
+
+// A namespace derive is checked under a stand-in policy, which is not reported.
+func (s *IndexTestSuite) TestReferencesCarryThePolicyOfTheirSource() {
+	refs := s.parsedReferences(`namespace a
+shape S { n: number }
+derive c = (n: number) => { yield n }
+derive d = (v: number) => { yield c(v) }
+policy p {
+  shape W { n: number }
+  shape V with W { m: number }
+  rule r = true
+  export decision of r
+}
+`)
+	s.Require().Len(refs, 2)
+	s.Nil(refs[0].Policy, "a call in a namespace derive")
+	s.Require().NotNil(refs[1].Policy, "a shape composed inside a policy")
+	s.Equal("p", refs[1].Policy.Name)
 }

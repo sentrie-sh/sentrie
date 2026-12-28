@@ -268,8 +268,9 @@ func (d *describer) referencedBy(refs []index.Reference, item any) []itemReferen
 		}
 		out = append(out, entry)
 	}
+	// refs are in source order, which a stable sort keeps within an item.
 	slices.SortStableFunc(out, func(a, b itemReference) int {
-		return cmp.Or(cmp.Compare(a.FQN, b.FQN), cmp.Compare(a.Kind, b.Kind), compareLocations(a.Location, b.Location))
+		return cmp.Or(cmp.Compare(a.FQN, b.FQN), cmp.Compare(a.Kind, b.Kind))
 	})
 	return out
 }

@@ -14,3 +14,9 @@
 - Decision: an entry of `referenced_by` names an item that can itself be described, so a reference in a fact, let or data declaration counts as its policy's. An export is not a reference; `exported` already says it.
 - Decision: for a namespace or policy, `referenced_by` holds the references from outside it to something it holds. #337 leaves this open.
 - The text format says `used by`, because `referenced by` is wider than the label column.
+
+### 02:27 - Test and review passes
+- The reviewer asked for one change: the graph nodes of `kindCheckCtx` and `forEachScopedExpr` were stale. Its suggestions are taken too: a two-segment callee such as `a/d(1)` is no longer a reference, since the runtime does not read it as a derive's FQN; the scope keeps the enclosing lambdas instead of cloning a map for each one; the schema says a derive used as a value counts.
+- The test agent found no bug. Of 44 breaks, 7 went unnoticed; its two tests catch those that change the output, and the two lines that could not are removed.
+- Seen but not changed: the runtime ignores a block `let` named like a fact, without an error.
+- _Model: claude-opus-5-6, subagents: 1x sonnet, 1x opus_
