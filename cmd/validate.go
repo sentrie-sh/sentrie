@@ -6,6 +6,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -64,45 +65,58 @@ func validateCmd(ctx context.Context, args []string) error {
 		return fmt.Errorf("validate takes no arguments, got %q: it checks the whole pack given by --pack-location", a)
 	}
 
-	pack, err := loader.LoadPack(ctx, input.PackLocation)
+	_, err := validatePack(ctx, os.Stderr, input.PackLocation, input.Capabilities, input.SkipEngineCheck)
+	return err
+}
+
+// validatePack loads the pack at location, indexes it and runs every static
+// check, without evaluating a rule. Warnings go to stderr. The executor is
+// built and closed only for the checks that run with it: the capabilities
+// grant and the declared types of the pack's data. An empty capabilitiesPath
+// grants everything and compiles no TypeScript.
+func validatePack(ctx context.Context, stderr io.Writer, location, capabilitiesPath string, skipEngineCheck bool) (*index.Index, error) {
+	pack, err := loader.LoadPack(ctx, location)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := checkEngine(pack, input.SkipEngineCheck, os.Stderr); err != nil {
-		return err
+	if err := checkEngine(pack, skipEngineCheck, stderr); err != nil {
+		return nil, err
 	}
-	if err := printUnenforcedPermissionWarnings(os.Stderr, pack); err != nil {
-		return err
+	if err := printUnenforcedPermissionWarnings(stderr, pack); err != nil {
+		return nil, err
 	}
 
 	idx := index.CreateIndex()
 
 	if err := idx.SetPack(ctx, pack); err != nil {
-		return err
+		return nil, err
 	}
 
 	programs, err := loader.LoadPrograms(ctx, pack)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	for _, program := range programs {
 		if err := idx.AddProgram(ctx, program); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	if err := idx.Validate(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
-	exec, err := newGrantedExecutor(ctx, idx, input.Capabilities)
+	exec, err := newGrantedExecutor(ctx, idx, capabilitiesPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := exec.Close(); err != nil {
-		return err
+		return nil, err
 	}
 
-	return printNondeterminismWarnings(ctx, os.Stderr, idx)
+	if err := printNondeterminismWarnings(ctx, stderr, idx); err != nil {
+		return nil, err
+	}
+	return idx, nil
 }
