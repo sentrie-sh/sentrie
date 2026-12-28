@@ -328,6 +328,15 @@ func (p *printer) stmt(s ast.Statement) {
 			p.write(" default ")
 			p.sub(n.Default, parser.LOWEST, true)
 		}
+	case *ast.DataStatement:
+		p.write("data " + n.Name)
+		if n.Type != nil {
+			p.write(": ")
+			p.typeRef(n.Type)
+		}
+		if n.Alias != "" && n.Alias != n.Name {
+			p.write(" as " + n.Alias)
+		}
 	case *ast.UseStatement:
 		p.use(n)
 	case *ast.VarDeclaration:

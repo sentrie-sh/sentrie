@@ -24,3 +24,10 @@ func (s *FormatTestSuite) TestTypeRefKeepsConstraints() {
 	_, err := TypeRef(nil)
 	s.Error(err)
 }
+
+func (s *FormatTestSuite) TestSourcePrintsDataDeclarations() {
+	got, err := Source(s.T().Context(), "t.sentrie", []byte("namespace a\npolicy p {\n"+
+		"  data  plain\n  data same as same\n  data roles:dict[list[string]]  as table\n  rule r = true\n}\n"))
+	s.Require().NoError(err)
+	s.Equal("namespace a\n\npolicy p {\n  data plain\n  data same\n  data roles: dict[list[string]] as table\n  rule r = true\n}\n", string(got))
+}
