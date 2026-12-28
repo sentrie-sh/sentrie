@@ -5,6 +5,7 @@ parameters   value: number @min(0)
              limit: number
              slack?: number
 returns      boolean
+used by      rule acme/access/gate/within (access.sentrie:50:30)
 
 derive over = (value: number @min(0), limit: number, slack?: number): boolean => {
   yield value > limit

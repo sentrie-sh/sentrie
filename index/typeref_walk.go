@@ -18,6 +18,7 @@ type typeRefSite struct {
 	// isType marks the type of `x is T`, whose shape names
 	// resolveIsExpressions has already resolved and reported.
 	isType bool
+	owner  any // the declaration the type is written in, see Reference.From
 }
 
 // typeRefVisitor receives one type ref with the site it appears at.
@@ -54,7 +55,7 @@ func (idx *Index) forEachTypeRef(ctx context.Context, visit typeRefVisitor) erro
 			return
 		}
 		shapes[s.Statement] = struct{}{}
-		site := typeRefSite{policy: s.Policy, ns: s.Namespace}
+		site := typeRefSite{policy: s.Policy, ns: s.Namespace, owner: s}
 		each(site, s.Statement.Simple)
 		if s.Statement.Complex != nil {
 			for _, f := range s.Statement.Complex.Fields {
@@ -75,13 +76,16 @@ func (idx *Index) forEachTypeRef(ctx context.Context, visit typeRefVisitor) erro
 			}
 			site := typeRefSite{policy: policy, ns: policy.Namespace}
 			for _, fact := range policy.Facts {
+				site.owner = fact
 				each(site, fact.Type)
 			}
 			for _, let := range policy.Lets {
+				site.owner = let
 				each(site, let.Type)
 			}
 			for _, rule := range policy.Rules {
 				if rule.Node != nil {
+					site.owner = rule
 					each(site, rule.Node.Type)
 				}
 			}
@@ -89,12 +93,12 @@ func (idx *Index) forEachTypeRef(ctx context.Context, visit typeRefVisitor) erro
 	}
 	for _, d := range idx.DerivesByFQN {
 		if d.Lambda != nil {
-			lambda(typeRefSite{policy: d.Policy, ns: d.Namespace}, d.Lambda)
+			lambda(typeRefSite{policy: d.Policy, ns: d.Namespace, owner: d}, d.Lambda)
 		}
 	}
 
 	return idx.forEachScopedExpr(ctx, func(k *kindCheckCtx, e ast.Expression) {
-		site := typeRefSite{policy: k.policy, ns: k.shapeNamespace()}
+		site := typeRefSite{policy: k.policy, ns: k.shapeNamespace(), owner: k.owner}
 		switch n := e.(type) {
 		case *ast.CastExpression:
 			each(site, n.TargetType)

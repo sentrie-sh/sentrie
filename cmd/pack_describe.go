@@ -409,12 +409,12 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 		Title:       p.Title,
 		Description: p.Description,
 		Tags:        []tagDescription{},
-		Facts:       []factDescription{},
-		Data:        []policyDataDescription{},
+		Facts:       d.facts(p.Facts),
+		Data:        d.data(p.Data),
 		Uses:        []useDescription{},
 		Shapes:      d.shapes(p.Shapes, nil), // policy members other than rules cannot be exported
 		Derives:     d.derives(p.Derives, nil),
-		Rules:       []ruleDescription{},
+		Rules:       d.rules(p, p.Rules),
 		Imports:     []importDescription{},
 		Exports:     d.exports(p),
 	}
@@ -424,23 +424,6 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 	for _, t := range p.TagPairs {
 		out.Tags = append(out.Tags, tagDescription{Key: t.Key, Value: t.Value})
 	}
-	for _, f := range sortedValues(p.Facts) {
-		out.Facts = append(out.Facts, factDescription{
-			Name: f.Name, Alias: f.Alias, Type: d.typeRef(f.Type),
-			Required: !f.Optional, HasDefault: f.Default != nil, Location: d.location(f.Span()),
-		})
-	}
-	// p.Facts and p.Data are keyed by alias; the document sorts by name.
-	slices.SortStableFunc(out.Facts, func(a, b factDescription) int { return cmp.Compare(a.Name, b.Name) })
-	for _, data := range sortedValues(p.Data) {
-		out.Data = append(out.Data, policyDataDescription{
-			Name: data.Name, Alias: new(data.Alias), Type: d.typeRef(data.Type), Location: d.location(data.Span()),
-		})
-	}
-	slices.SortFunc(out.Data, func(a, b policyDataDescription) int {
-		return cmp.Or(cmp.Compare(a.Name, b.Name), compareNullable(a.Target, b.Target),
-			compareNullable(a.Alias, b.Alias), compareLocations(a.Location, b.Location))
-	})
 	for _, u := range sortedValues(p.Uses) {
 		use := useDescription{Module: u.RelativeFrom, Alias: u.As, Kind: "local", Location: d.location(u.Span())}
 		if u.RelativeFrom == "" {
@@ -456,7 +439,6 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 		out.Uses = append(out.Uses, use)
 	}
 	for _, r := range sortedValues(p.Rules) {
-		out.Rules = append(out.Rules, d.rule(p, r))
 		if imp, ok := r.Body.(*ast.ImportClause); ok {
 			ns, pol := index.ImportTarget(p, imp)
 			with := make([]string, 0, len(imp.Withs))
@@ -468,6 +450,42 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 				Rule: r.Name, Target: index.RuleFQN(ns, pol, imp.RuleToImport), With: with, Location: d.location(imp.Span()),
 			})
 		}
+	}
+	return out
+}
+
+// facts and data take maps keyed by alias, as the index holds them; the document
+// sorts by name.
+func (d *describer) facts(facts map[string]*ast.FactStatement) []factDescription {
+	out := []factDescription{}
+	for _, f := range sortedValues(facts) {
+		out = append(out, factDescription{
+			Name: f.Name, Alias: f.Alias, Type: d.typeRef(f.Type),
+			Required: !f.Optional, HasDefault: f.Default != nil, Location: d.location(f.Span()),
+		})
+	}
+	slices.SortStableFunc(out, func(a, b factDescription) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+func (d *describer) data(data map[string]*ast.DataStatement) []policyDataDescription {
+	out := []policyDataDescription{}
+	for _, data := range sortedValues(data) {
+		out = append(out, policyDataDescription{
+			Name: data.Name, Alias: new(data.Alias), Type: d.typeRef(data.Type), Location: d.location(data.Span()),
+		})
+	}
+	slices.SortFunc(out, func(a, b policyDataDescription) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), compareNullable(a.Target, b.Target),
+			compareNullable(a.Alias, b.Alias), compareLocations(a.Location, b.Location))
+	})
+	return out
+}
+
+func (d *describer) rules(p *index.Policy, rules map[string]*index.Rule) []ruleDescription {
+	out := []ruleDescription{}
+	for _, r := range sortedValues(rules) {
+		out = append(out, d.rule(p, r))
 	}
 	return out
 }

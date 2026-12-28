@@ -2,5 +2,6 @@ shape acme/access/Region
 pack         describe-fixture 2.1.0
 location     access.sentrie:17:1
 alias of     string @minlength(2)
+used by      policy acme/access/gate (access.sentrie:36:17)
 
 shape Region string @minlength(2)

@@ -89,5 +89,17 @@
     ]
   },
   "children": null,
-  "attachments": null
+  "attachments": null,
+  "reads": null,
+  "referenced_by": [
+    {
+      "kind": "policy",
+      "fqn": "acme/access/gate",
+      "location": {
+        "file": "access.sentrie",
+        "line": 35,
+        "column": 13
+      }
+    }
+  ]
 }

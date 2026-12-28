@@ -130,20 +130,14 @@ func (t *textReport) policy(indent int, p policyDescription) {
 		t.rows(indent, "tags", []string{strings.Join(tags, ", ")})
 	}
 	t.rows(indent, "facts", textOf(p.Facts, factText))
-	t.rows(indent, "data", textOf(p.Data, func(d policyDataDescription) string {
-		out := d.Name + typeSuffix(d.Type)
-		if d.Alias != nil {
-			out += aliasSuffix(d.Name, *d.Alias)
-		}
-		return out
-	}))
+	t.rows(indent, "data", textOf(p.Data, policyDataText))
 	t.rows(indent, "uses", textOf(p.Uses, func(u useDescription) string {
 		return fmt.Sprintf("%s as %s (%s)", u.Module, u.Alias, u.Kind)
 	}))
 	t.rows(indent, "shapes", textOf(p.Shapes, shapeText))
 	t.rows(indent, "derives", textOf(p.Derives, deriveText))
 	internal := slices.DeleteFunc(slices.Clone(p.Rules), func(r ruleDescription) bool { return r.Exported })
-	t.rows(indent, "rules", textOf(internal, func(r ruleDescription) string { return r.Name + typeSuffix(r.Type) }))
+	t.rows(indent, "rules", textOf(internal, ruleText))
 	t.rows(indent, "imports", textOf(p.Imports, func(i importDescription) string {
 		out := i.Rule + " from " + i.Target
 		if len(i.With) > 0 {
@@ -172,16 +166,23 @@ func writeItemText(w io.Writer, doc *itemDescription) error {
 	if doc.Pack.Version != nil {
 		pack += " " + *doc.Pack.Version
 	}
-	head := func(exported bool, at sourceLocation) {
+	at := func(l sourceLocation) string { return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Column) }
+	usedBy := func() {
+		t.rows(0, "used by", textOf(doc.ReferencedBy, func(r itemReference) string {
+			return fmt.Sprintf("%s %s (%s)", r.Kind, r.FQN, at(r.Location))
+		}))
+	}
+	head := func(exported bool, location sourceLocation) {
 		t.line(0, "%s %s%s", doc.Kind, doc.FQN, exportedSuffix(exported))
 		t.rows(0, "pack", []string{pack})
-		t.rows(0, "location", []string{fmt.Sprintf("%s:%d:%d", at.File, at.Line, at.Column)})
+		t.rows(0, "location", []string{at(location)})
 	}
 	switch item := doc.Item.(type) {
 	case namespaceDescription:
 		head(false, item.Location)
 		t.rows(0, "files", item.Files)
 		t.rows(0, "namespaces", doc.Children)
+		usedBy()
 		t.line(0, "")
 		t.members(0, item)
 	case policyDescription:
@@ -193,6 +194,11 @@ func writeItemText(w io.Writer, doc *itemDescription) error {
 		head(item.Exported, item.Location)
 		t.optionalRow(0, "type", item.Type)
 		t.rows(0, "attachments", doc.Attachments)
+		t.rows(0, "reads", slices.Concat(
+			textOf(doc.Reads.Facts, func(f factDescription) string { return "fact " + factText(f) }),
+			textOf(doc.Reads.Data, func(d policyDataDescription) string { return "data " + policyDataText(d) }),
+			textOf(doc.Reads.Rules, func(r ruleDescription) string { return "rule " + ruleText(r) }),
+		))
 	case shapeDescription:
 		head(item.Exported, item.Location)
 		t.optionalRow(0, "alias of", item.AliasOf)
@@ -218,6 +224,7 @@ func writeItemText(w io.Writer, doc *itemDescription) error {
 		return fmt.Errorf("cannot print a %s as text", doc.Kind)
 	}
 	if doc.declaration != nil {
+		usedBy()
 		source, err := doc.declaration()
 		if err != nil {
 			return err
@@ -283,6 +290,16 @@ func deriveText(d deriveDescription) string {
 func parameterText(p parameterDescription) string {
 	return optionalName(p.Name, p.Required) + typeSuffix(p.Type)
 }
+
+func policyDataText(d policyDataDescription) string {
+	out := d.Name + typeSuffix(d.Type)
+	if d.Alias != nil {
+		out += aliasSuffix(d.Name, *d.Alias)
+	}
+	return out
+}
+
+func ruleText(r ruleDescription) string { return r.Name + typeSuffix(r.Type) }
 
 func factText(f factDescription) string {
 	state := "optional"

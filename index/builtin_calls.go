@@ -43,7 +43,8 @@ type scopedExprVisitor func(k *kindCheckCtx, e ast.Expression)
 // forEachScopedExpr visits, in pre-order, every expression the index holds:
 // fact defaults, policy lets, rule default, when and body slots, export
 // attachments, `import decision ... with x as <expr>` clauses, and derive
-// bodies. Each expression comes with the scope it is evaluated in.
+// bodies. Each expression comes with the scope it is evaluated in and the
+// declaration it is written in.
 func (idx *Index) forEachScopedExpr(ctx context.Context, visit scopedExprVisitor) error {
 	cancelled := func() error {
 		if ctx.Err() != nil {
@@ -65,12 +66,15 @@ func (idx *Index) forEachScopedExpr(ctx context.Context, visit scopedExprVisitor
 			}
 			k := newRuleKindCheckCtx(idx, policy)
 			for _, fact := range policy.Facts {
+				k.owner = fact
 				k.walkScopedExprs(fact.Default, visit)
 			}
 			for _, let := range policy.Lets {
+				k.owner = let
 				k.walkScopedExprs(let.Value, visit)
 			}
 			for _, rule := range policy.Rules {
+				k.owner = rule
 				k.walkScopedExprs(rule.Default, visit)
 				k.walkScopedExprs(rule.When, visit)
 				k.walkScopedExprs(rule.Body, visit)
@@ -79,6 +83,7 @@ func (idx *Index) forEachScopedExpr(ctx context.Context, visit scopedExprVisitor
 				if export == nil {
 					continue
 				}
+				k.owner = policy.Rules[export.RuleName]
 				for _, attachment := range export.Attachments {
 					if attachment != nil {
 						k.walkScopedExprs(attachment.Value, visit)
@@ -93,7 +98,9 @@ func (idx *Index) forEachScopedExpr(ctx context.Context, visit scopedExprVisitor
 			return err
 		}
 		if d.Lambda != nil && d.Lambda.Body != nil {
-			newDeriveKindCheckCtx(idx, d).walkScopedExprs(d.Lambda.Body, visit)
+			k := newDeriveKindCheckCtx(idx, d)
+			k.owner = d
+			k.walkScopedExprs(d.Lambda.Body, visit)
 		}
 	}
 	return nil

@@ -35,5 +35,17 @@
     "returns": "boolean"
   },
   "children": null,
-  "attachments": null
+  "attachments": null,
+  "reads": null,
+  "referenced_by": [
+    {
+      "kind": "rule",
+      "fqn": "acme/access/gate/within",
+      "location": {
+        "file": "access.sentrie",
+        "line": 50,
+        "column": 30
+      }
+    }
+  ]
 }

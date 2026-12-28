@@ -212,5 +212,17 @@
     ]
   },
   "children": null,
-  "attachments": null
+  "attachments": null,
+  "reads": null,
+  "referenced_by": [
+    {
+      "kind": "rule",
+      "fqn": "acme/access/audit/gate",
+      "location": {
+        "file": "checks/audit.sentrie",
+        "line": 10,
+        "column": 15
+      }
+    }
+  ]
 }
