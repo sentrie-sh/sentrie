@@ -46,3 +46,13 @@
 - The reviewer found that an undeclared pack `description`, `license` or `repository` was `""` while an undeclared policy `description` was `null`. All are now `null`, since nullability cannot change after a release.
 - `uses.kind` is a plain string in the schema, with its values in the description, so an older copy of the schema does not reject a kind added later. This supersedes the earlier note that the schema says enum values may be added.
 - _Model: claude-opus-5-6, subagents: 1x opus (continued)_
+
+### 11:30 - Re-sign, and shape `data` for #339
+- Both layers were rebased in place to re-sign them, because the first commits carried a key that is not the user's. No tree, author date or message changed.
+- The user asked that extending `data` (#339) must not need a schema change. The contract as reviewed would have broken: `data[].path` was required, but #339 removes the manifest `[data]` table; `declarations` and a policy's `data` assumed policy-scoped `data` statements with an alias, which #339 also removes; and a namespace-level declaration had no place.
+- Decision: the top-level `data` stays one flat list, and an entry carries `fqn`, `exported`, `type`, `default` (was `path`), `max_age`, `read_by` (was `declarations`) and `location`. What a manifest entry does not have is null. #339 fills the same fields.
+- Rejected: a `data` list per namespace, as shapes and derives have. A manifest entry belongs to no namespace, so the top-level list would have been left empty after #339 and could not be removed without a new `describe_version`.
+- A reader has a `kind` and an `fqn` instead of `policy`, because #339 lets derives read data. A policy's `data` entry has a `target`, and `alias` may be null, because `data <name>` becomes an expression that need not be bound by a `let`.
+- `summary` counts `data`, so that count is not a later addition either.
+- `TestPackDescribeSchemaFitsDeclaredData` builds a document as #339 would and validates it with every object closed. It fails against the previous schema.
+- This supersedes the `data` part of the "Implement" and "Review findings" entries above.

@@ -41,24 +41,36 @@
   "data": [
     {
       "name": "roles",
-      "path": "data/roles.json",
-      "declarations": [
+      "fqn": null,
+      "exported": true,
+      "type": null,
+      "default": "data/roles.json",
+      "max_age": null,
+      "read_by": [
         {
-          "policy": "acme/access/audit",
+          "kind": "policy",
+          "fqn": "acme/access/audit",
           "alias": "roles",
           "type": null
         },
         {
-          "policy": "acme/access/gate",
+          "kind": "policy",
+          "fqn": "acme/access/gate",
           "alias": "table",
           "type": "dict[list[string]]"
         }
-      ]
+      ],
+      "location": null
     },
     {
       "name": "unused",
-      "path": "data/unused.json",
-      "declarations": []
+      "fqn": null,
+      "exported": true,
+      "type": null,
+      "default": "data/unused.json",
+      "max_age": null,
+      "read_by": [],
+      "location": null
     }
   ],
   "summary": {
@@ -68,7 +80,8 @@
     "exported_decisions": 3,
     "shapes": 4,
     "derives": 2,
-    "facts": 3
+    "facts": 3,
+    "data": 2
   },
   "namespaces": [
     {
@@ -271,6 +284,7 @@
           "data": [
             {
               "name": "roles",
+              "target": null,
               "alias": "roles",
               "type": null,
               "location": {
@@ -377,6 +391,7 @@
           "data": [
             {
               "name": "roles",
+              "target": null,
               "alias": "table",
               "type": "dict[list[string]]",
               "location": {

@@ -259,3 +259,41 @@ func (s *CmdTestSuite) TestPackDescribeEmptyPackMatchesSchema() {
 	s.Require().NoError(err)
 	s.Empty(result.Errors())
 }
+
+// Namespace-level data declarations (#339) must fit the published document as
+// it is: no field removed, retyped or added.
+func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
+	raw, err := os.ReadFile("pack_describe.schema.json")
+	s.Require().NoError(err)
+	var strict map[string]any
+	s.Require().NoError(json.Unmarshal(raw, &strict))
+	closeObjects(strict)
+
+	var doc packDescription
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(s.writeTestPack(
+		"namespace acme/authz\npolicy p {\n  rule ok = true\n  export decision of ok\n}\n",
+	), "--format", "json")), &doc))
+	at := sourceLocation{File: "policy.sentrie", Line: 3, Column: 1}
+	doc.Data = []packDataDescription{
+		{ // data roles: RoleTable default "data/roles.json"
+			Name: "roles", FQN: new("acme/authz/roles"), Exported: true, Type: new("RoleTable"),
+			Default: new("data/roles.json"), Location: &at,
+			ReadBy: []dataReader{
+				{Kind: "derive", FQN: "acme/authz/has_role"},
+				{Kind: "policy", FQN: "acme/authz/p", Alias: new("admins"), Type: new("RoleTable")},
+			},
+		},
+		{ // the same name in another namespace: data roles max_age "30m"
+			Name: "roles", FQN: new("billing/roles"), MaxAge: new("30m"), Location: &at, ReadBy: []dataReader{},
+		},
+	}
+	doc.Summary.Data = len(doc.Data)
+	doc.Namespaces[0].Policies[0].Data = []policyDataDescription{
+		{Name: "roles", Target: new("acme/authz/roles"), Alias: new("admins"), Type: new("RoleTable"), Location: at},
+		{Name: "roles", Target: new("acme/authz/roles"), Location: at}, // read inline, with no let
+	}
+
+	result, err := gojsonschema.Validate(gojsonschema.NewGoLoader(strict), gojsonschema.NewGoLoader(doc))
+	s.Require().NoError(err)
+	s.Empty(result.Errors())
+}

@@ -50,17 +50,27 @@ type permissionDescription struct {
 	Enforced bool     `json:"enforced"`
 }
 
+// packDataDescription is one piece of data the pack reads. Its fields also fit
+// the namespace-level declarations planned in #339, so that change needs no new
+// document version. An entry of the manifest's [data] table has no FQN,
+// location, type or max age of its own.
 type packDataDescription struct {
-	Name         string            `json:"name"`
-	Path         string            `json:"path"`
-	Declarations []dataDeclaration `json:"declarations"`
+	Name     string          `json:"name"`
+	FQN      *string         `json:"fqn"`
+	Exported bool            `json:"exported"`
+	Type     *string         `json:"type"`
+	Default  *string         `json:"default"`
+	MaxAge   *string         `json:"max_age"`
+	ReadBy   []dataReader    `json:"read_by"`
+	Location *sourceLocation `json:"location"`
 }
 
-// dataDeclaration is one policy's `data` declaration of a pack data entry.
-type dataDeclaration struct {
-	Policy string  `json:"policy"`
-	Alias  string  `json:"alias"`
-	Type   *string `json:"type"`
+// dataReader is one read of a data entry.
+type dataReader struct {
+	Kind  string  `json:"kind"` // "policy"
+	FQN   string  `json:"fqn"`
+	Alias *string `json:"alias"`
+	Type  *string `json:"type"`
 }
 
 type packSummary struct {
@@ -71,6 +81,7 @@ type packSummary struct {
 	Shapes            int `json:"shapes"`
 	Derives           int `json:"derives"`
 	Facts             int `json:"facts"`
+	Data              int `json:"data"`
 }
 
 type sourceLocation struct {
@@ -168,7 +179,8 @@ type factDescription struct {
 
 type policyDataDescription struct {
 	Name     string         `json:"name"`
-	Alias    string         `json:"alias"`
+	Target   *string        `json:"target"` // nil for an entry of the manifest, which has no FQN
+	Alias    *string        `json:"alias"`
 	Type     *string        `json:"type"`
 	Location sourceLocation `json:"location"`
 }
@@ -244,7 +256,7 @@ func (d *describer) pack() *packDescription {
 		doc.Permissions[perm.name] = permissionDescription{Declared: sortedCopy(perm.values), Enforced: perm.enforced}
 	}
 
-	readers := map[string][]dataDeclaration{}
+	readers := map[string][]dataReader{}
 	for _, ns := range sortedValues(d.idx.Namespaces) {
 		n := d.namespace(ns)
 		doc.Namespaces = append(doc.Namespaces, n)
@@ -261,17 +273,19 @@ func (d *describer) pack() *packDescription {
 			s.ExportedDecisions += len(pol.Exports)
 			s.Facts += len(pol.Facts)
 			for _, data := range pol.Data {
-				readers[data.Name] = append(readers[data.Name], dataDeclaration{Policy: pol.FQN, Alias: data.Alias, Type: data.Type})
+				readers[data.Name] = append(readers[data.Name], dataReader{Kind: "policy", FQN: pol.FQN, Alias: data.Alias, Type: data.Type})
 			}
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Data)) {
 		doc.Data = append(doc.Data, packDataDescription{
-			Name:         name,
-			Path:         filepath.ToSlash(p.Data[name]),
-			Declarations: append([]dataDeclaration{}, readers[name]...),
+			Name:     name,
+			Exported: true, // every namespace can read an entry of the manifest
+			Default:  new(filepath.ToSlash(p.Data[name])),
+			ReadBy:   append([]dataReader{}, readers[name]...),
 		})
 	}
+	doc.Summary.Data = len(doc.Data)
 	return doc
 }
 
@@ -403,7 +417,7 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 	slices.SortStableFunc(out.Facts, func(a, b factDescription) int { return cmp.Compare(a.Name, b.Name) })
 	for _, data := range sortedValues(p.Data) {
 		out.Data = append(out.Data, policyDataDescription{
-			Name: data.Name, Alias: data.Alias, Type: d.typeRef(data.Type), Location: d.location(data.Span()),
+			Name: data.Name, Alias: new(data.Alias), Type: d.typeRef(data.Type), Location: d.location(data.Span()),
 		})
 	}
 	slices.SortStableFunc(out.Data, func(a, b policyDataDescription) int { return cmp.Compare(a.Name, b.Name) })
