@@ -41,3 +41,8 @@
 - The reviewer found no bug, and one contract gap: a namespace carried its FQN only as `name`, so code keyed by kind and `fqn` failed on it. It now has `fqn` too.
 - Suggestions taken, because the contract is cheapest to change before a release: `declared_in` is always present and `null` for a shape's own field; a pack data declaration names its `alias`, since one policy may read an entry twice; the schema says that enum values may be added, that `engine` and `metadata` are normalised, and where a namespace's `location` points; the schema has an `$id`, which the help text cites; and `rejectArguments` replaces the positional check that `validate` and `describe` each had.
 - _Model: claude-opus-5-6, subagents: 1x opus_
+
+### 12:45 - Second review round
+- The reviewer found that an undeclared pack `description`, `license` or `repository` was `""` while an undeclared policy `description` was `null`. All are now `null`, since nullability cannot change after a release.
+- `uses.kind` is a plain string in the schema, with its values in the description, so an older copy of the schema does not reject a kind added later. This supersedes the earlier note that the schema says enum values may be added.
+- _Model: claude-opus-5-6, subagents: 1x opus (continued)_

@@ -5,7 +5,7 @@
     "version": "2.1.0",
     "description": "Covers what example_pack does not: <derives>, imports & data",
     "license": "Apache-2.0",
-    "repository": "",
+    "repository": null,
     "authors": {
       "Adam": "adam@example.com",
       "Zoe": "zoe@example.com"

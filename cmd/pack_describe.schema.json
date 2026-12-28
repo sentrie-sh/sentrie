@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json",
   "title": "sentrie pack describe",
-  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, and so may new values of an enum, so consumers must accept fields and enum values they do not know. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
+  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, so consumers must ignore fields they do not know. A missing value is null. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
   "type": "object",
   "required": [
     "describe_version",
@@ -39,13 +39,22 @@
           ]
         },
         "description": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "license": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "repository": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "authors": {
           "type": "object",
@@ -622,12 +631,8 @@
                 "type": "string"
               },
               "kind": {
-                "enum": [
-                  "builtin",
-                  "local",
-                  "unknown"
-                ],
-                "description": "builtin is an @sentrie module, local a file of the pack; unknown is any other library, which the engine cannot load"
+                "type": "string",
+                "description": "builtin: an @sentrie module. local: a file of the pack. unknown: any other library, which the engine cannot load. More kinds may be added"
               },
               "location": {
                 "$ref": "#/definitions/location"

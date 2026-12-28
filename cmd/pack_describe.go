@@ -39,9 +39,9 @@ type packDescription struct {
 type packIdentity struct {
 	Name        string            `json:"name"`
 	Version     *string           `json:"version"`
-	Description string            `json:"description"`
-	License     string            `json:"license"`
-	Repository  string            `json:"repository"`
+	Description *string           `json:"description"`
+	License     *string           `json:"license"`
+	Repository  *string           `json:"repository"`
 	Authors     map[string]string `json:"authors"`
 }
 
@@ -222,9 +222,9 @@ func (d *describer) pack() *packDescription {
 		DescribeVersion: describeVersion,
 		Pack: packIdentity{
 			Name:        p.Pack.Name,
-			Description: p.Pack.Description,
-			License:     p.Pack.License,
-			Repository:  p.Pack.Repository,
+			Description: declared(p.Pack.Description),
+			License:     declared(p.Pack.License),
+			Repository:  declared(p.Pack.Repository),
 			Authors:     map[string]string{},
 		},
 		Permissions: map[string]permissionDescription{},
@@ -480,6 +480,14 @@ func (d *describer) fail(err error) {
 	if d.err == nil {
 		d.err = err
 	}
+}
+
+// declared returns nil for a manifest field the pack does not set.
+func declared(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func sortedCopy(in []string) []string {
