@@ -97,7 +97,7 @@
     },
     "data": {
       "type": "array",
-      "description": "The data the pack's policies read besides facts, sorted by name, then fqn",
+      "description": "The data the pack declares, whether or not anything reads it. Sorted by name, then fqn, null first",
       "items": {
         "type": "object",
         "required": [
@@ -113,18 +113,18 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Unique among entries whose fqn is null"
+            "description": "Unique together with fqn, not on its own"
           },
           "fqn": {
             "type": [
               "string",
               "null"
             ],
-            "description": "null for an entry of the manifest's [data] table, which belongs to the whole pack"
+            "description": "null when the entry has none, as for the manifest's [data] table, whose entries belong to the whole pack"
           },
           "exported": {
             "type": "boolean",
-            "description": "Whether every namespace can read it. Always true for an entry of the manifest"
+            "description": "Whether every namespace of the pack can read it"
           },
           "type": {
             "type": [
@@ -149,19 +149,20 @@
           },
           "read_by": {
             "type": "array",
-            "description": "The items that read it, sorted by fqn. One item may read it more than once",
+            "description": "Every read of it, under the item the read is written in. Sorted by fqn, then kind, alias (null first) and location",
             "items": {
               "type": "object",
               "required": [
                 "kind",
                 "fqn",
                 "alias",
-                "type"
+                "type",
+                "location"
               ],
               "properties": {
                 "kind": {
                   "type": "string",
-                  "description": "policy: a policy. More kinds may be added"
+                  "description": "policy: a read in a policy outside its derives. derive: a read in the body of a derive. More kinds may be added"
                 },
                 "fqn": {
                   "type": "string"
@@ -179,12 +180,15 @@
                     "null"
                   ],
                   "description": "The type the reader states; null when it states none"
+                },
+                "location": {
+                  "$ref": "#/definitions/location"
                 }
               }
             }
           },
           "location": {
-            "description": "null for an entry of the manifest",
+            "description": "null when it is not declared in a source file, as for an entry of the manifest",
             "oneOf": [
               {
                 "$ref": "#/definitions/location"
@@ -646,7 +650,7 @@
         },
         "data": {
           "type": "array",
-          "description": "The data the policy reads. One entry per read, so a name may repeat",
+          "description": "Each read of data written in the policy itself, so a name may repeat. A read in the body of a derive appears only in the entry's read_by. Sorted by name, then target, alias (null first for both) and location",
           "items": {
             "type": "object",
             "required": [

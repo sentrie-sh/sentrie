@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,8 +51,9 @@ type permissionDescription struct {
 	Enforced bool     `json:"enforced"`
 }
 
-// packDataDescription is one piece of data the pack reads. Its fields also fit
-// the namespace-level declarations planned in #339, so that change needs no new
+// packDataDescription is one piece of data the pack declares. Its fields also
+// fit the namespace-level declarations planned in #339, with or
+// without the manifest's entries beside them, so that change needs no new
 // document version. An entry of the manifest's [data] table has no FQN,
 // location, type or max age of its own.
 type packDataDescription struct {
@@ -65,12 +67,13 @@ type packDataDescription struct {
 	Location *sourceLocation `json:"location"`
 }
 
-// dataReader is one read of a data entry.
+// dataReader is one read of a data entry, attributed to the item it is written in.
 type dataReader struct {
-	Kind  string  `json:"kind"` // "policy"
-	FQN   string  `json:"fqn"`
-	Alias *string `json:"alias"`
-	Type  *string `json:"type"`
+	Kind     string         `json:"kind"` // "policy"
+	FQN      string         `json:"fqn"`
+	Alias    *string        `json:"alias"`
+	Type     *string        `json:"type"`
+	Location sourceLocation `json:"location"`
 }
 
 type packSummary struct {
@@ -273,15 +276,21 @@ func (d *describer) pack() *packDescription {
 			s.ExportedDecisions += len(pol.Exports)
 			s.Facts += len(pol.Facts)
 			for _, data := range pol.Data {
-				readers[data.Name] = append(readers[data.Name], dataReader{Kind: "policy", FQN: pol.FQN, Alias: data.Alias, Type: data.Type})
+				readers[data.Name] = append(readers[data.Name], dataReader{Kind: "policy", FQN: pol.FQN, Alias: data.Alias, Type: data.Type, Location: data.Location})
 			}
 		}
+	}
+	for _, reads := range readers {
+		slices.SortFunc(reads, func(a, b dataReader) int {
+			return cmp.Or(cmp.Compare(a.FQN, b.FQN), cmp.Compare(a.Kind, b.Kind),
+				compareNullable(a.Alias, b.Alias), compareLocations(a.Location, b.Location))
+		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Data)) {
 		doc.Data = append(doc.Data, packDataDescription{
 			Name:     name,
 			Exported: true, // every namespace can read an entry of the manifest
-			Default:  new(filepath.ToSlash(p.Data[name])),
+			Default:  new(path.Clean(filepath.ToSlash(p.Data[name]))),
 			ReadBy:   append([]dataReader{}, readers[name]...),
 		})
 	}
@@ -420,7 +429,10 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 			Name: data.Name, Alias: new(data.Alias), Type: d.typeRef(data.Type), Location: d.location(data.Span()),
 		})
 	}
-	slices.SortStableFunc(out.Data, func(a, b policyDataDescription) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(out.Data, func(a, b policyDataDescription) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), compareNullable(a.Target, b.Target),
+			compareNullable(a.Alias, b.Alias), compareLocations(a.Location, b.Location))
+	})
 	for _, u := range sortedValues(p.Uses) {
 		use := useDescription{Module: u.RelativeFrom, Alias: u.As, Kind: "local", Location: d.location(u.Span())}
 		if u.RelativeFrom == "" {
@@ -502,6 +514,25 @@ func declared(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// compareNullable orders nil before any string.
+func compareNullable(a, b *string) int {
+	if a == nil || b == nil {
+		return cmp.Compare(btoi(a != nil), btoi(b != nil))
+	}
+	return cmp.Compare(*a, *b)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func compareLocations(a, b sourceLocation) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
 }
 
 func sortedCopy(in []string) []string {

@@ -51,13 +51,23 @@
           "kind": "policy",
           "fqn": "acme/access/audit",
           "alias": "roles",
-          "type": null
+          "type": null,
+          "location": {
+            "file": "checks/audit.sentrie",
+            "line": 8,
+            "column": 3
+          }
         },
         {
           "kind": "policy",
           "fqn": "acme/access/gate",
           "alias": "table",
-          "type": "dict[list[string]]"
+          "type": "dict[list[string]]",
+          "location": {
+            "file": "access.sentrie",
+            "line": 37,
+            "column": 3
+          }
         }
       ],
       "location": null

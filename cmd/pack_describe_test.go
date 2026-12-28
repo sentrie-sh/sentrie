@@ -6,6 +6,7 @@ package cmd
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,8 +261,8 @@ func (s *CmdTestSuite) TestPackDescribeEmptyPackMatchesSchema() {
 	s.Empty(result.Errors())
 }
 
-// Namespace-level data declarations (#339) must fit the published document as
-// it is: no field removed, retyped or added.
+// These documents, with namespace-level declarations (#339) beside an entry of
+// the manifest's [data] table, validate without a schema change.
 func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
 	raw, err := os.ReadFile("pack_describe.schema.json")
 	s.Require().NoError(err)
@@ -275,12 +276,16 @@ func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
 	), "--format", "json")), &doc))
 	at := sourceLocation{File: "policy.sentrie", Line: 3, Column: 1}
 	doc.Data = []packDataDescription{
+		{ // the manifest's entry of the same name
+			Name: "roles", Exported: true, Default: new("data/roles.json"),
+			ReadBy: []dataReader{{Kind: "policy", FQN: "acme/authz/p", Alias: new("table"), Location: at}},
+		},
 		{ // data roles: RoleTable default "data/roles.json"
 			Name: "roles", FQN: new("acme/authz/roles"), Exported: true, Type: new("RoleTable"),
 			Default: new("data/roles.json"), Location: &at,
 			ReadBy: []dataReader{
-				{Kind: "derive", FQN: "acme/authz/has_role"},
-				{Kind: "policy", FQN: "acme/authz/p", Alias: new("admins"), Type: new("RoleTable")},
+				{Kind: "derive", FQN: "acme/authz/has_role", Location: at},
+				{Kind: "policy", FQN: "acme/authz/p", Alias: new("admins"), Type: new("RoleTable"), Location: at},
 			},
 		},
 		{ // the same name in another namespace: data roles max_age "30m"
@@ -289,6 +294,7 @@ func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
 	}
 	doc.Summary.Data = len(doc.Data)
 	doc.Namespaces[0].Policies[0].Data = []policyDataDescription{
+		{Name: "roles", Alias: new("table"), Location: at},
 		{Name: "roles", Target: new("acme/authz/roles"), Alias: new("admins"), Type: new("RoleTable"), Location: at},
 		{Name: "roles", Target: new("acme/authz/roles"), Location: at}, // read inline, with no let
 	}
@@ -296,4 +302,27 @@ func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
 	result, err := gojsonschema.Validate(gojsonschema.NewGoLoader(strict), gojsonschema.NewGoLoader(doc))
 	s.Require().NoError(err)
 	s.Empty(result.Errors())
+}
+
+// Readers are sorted by FQN across namespaces, and a policy's repeated reads by
+// alias, whatever the source order. The path is cleaned.
+func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
+	dir := s.writeDataPackDir("roles = \"./roles.json\"\n", map[string]string{
+		"roles.json": `{"admin": 1}`,
+		"a.sentrie":  "namespace a\npolicy z {\n  data roles\n  rule ok = true\n  export decision of ok\n}\n",
+		"b.sentrie": "namespace a/b\npolicy c {\n  data roles as second\n  data roles as first\n" +
+			"  rule ok = true\n  export decision of ok\n}\n",
+	})
+	var doc struct{ Data []packDataDescription }
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "--format", "json")), &doc))
+	s.Require().Len(doc.Data, 1)
+	s.Require().NotNil(doc.Data[0].Default)
+	s.Equal("roles.json", *doc.Data[0].Default)
+
+	var got []string
+	for _, r := range doc.Data[0].ReadBy {
+		s.Require().NotNil(r.Alias)
+		got = append(got, fmt.Sprintf("%s %s %s:%d", r.FQN, *r.Alias, r.Location.File, r.Location.Line))
+	}
+	s.Equal([]string{"a/b/c first b.sentrie:4", "a/b/c second b.sentrie:3", "a/z roles a.sentrie:3"}, got)
 }

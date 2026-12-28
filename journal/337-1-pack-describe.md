@@ -56,3 +56,12 @@
 - `summary` counts `data`, so that count is not a later addition either.
 - `TestPackDescribeSchemaFitsDeclaredData` builds a document as #339 would and validates it with every object closed. It fails against the previous schema.
 - This supersedes the `data` part of the "Implement" and "Review findings" entries above.
+
+### 11:34 - Review of the `data` contract
+- The times of this entry and the one above come from the local clock and are earlier than the entries before them. The order of the entries is the order of the work.
+- Whether #339 keeps or removes the manifest `[data]` table is still being decided. The contract holds both ways: a document may carry manifest entries, namespace-level declarations, or both, and the schema test covers both together. The entry above says #339 removes the table; do not read that as settled.
+- The reviewer found that `read_by` was documented as sorted by FQN but followed the namespace walk, so `a/z` came before `a/b/c`. It is sorted now, and `TestPackDescribeOrdersDataReads` fails without the sort.
+- A reader has a `location`. A derive has no `data` list of its own, so without it the place where a derive reads data could not be expressed.
+- Decision: a read counts only under the item it is written in. A policy's `data` leaves out what its derives read. Stated in the schema, because choosing later would redefine the field.
+- Ties are now defined (null first, then location), `default` is cleaned (`./x` prints as `x`), and descriptions no longer say that every entry is read.
+- _Model: claude-opus-5-6, subagents: 1x opus_

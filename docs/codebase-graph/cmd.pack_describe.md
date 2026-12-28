@@ -24,7 +24,7 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
 ## 3. Interface Contracts & Public Surface
 
 - **Signature:** `describePack(idx *index.Index) -> (*packDescription, error)`
-  - **Behavior:** Builds the document. `idx` must have passed `Validate`. Collections are sorted by name, except derive parameters, policy tags and export attachments, which keep source order. Paths are relative to the pack root with forward slashes.
+  - **Behavior:** Builds the document. `idx` must have passed `Validate`. Collections are sorted by name, except derive parameters, policy tags and export attachments, which keep source order; the schema states how data entries and their reads break ties. Paths are relative to the pack root with forward slashes.
   - **Side Effects:** None.
   - **Exceptions:** A type or expression the formatter cannot print; a source file outside the pack root.
 
@@ -42,4 +42,4 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
   - **`null` means absent.** A missing value is a null, never a missing key. The one exception is a shape, which has either `alias_of` or `with`, `open` and `fields`.
   - **An FQN alone does not identify an item.** A policy's shape and rule may share one, so consumers key by kind and FQN.
   - **`constraints` lists only a field's own constraints.** Those on a union member or an element type appear only inside `type`.
-  - **`data` is one flat list, shaped for #339 as well as for the manifest's `[data]` table.** A manifest entry has a null `fqn`, `type`, `max_age` and `location`. A namespace-level declaration fills them in the same list, and a policy's read then names it in `target`. `TestPackDescribeSchemaFitsDeclaredData` holds the schema to that.
+  - **`data` is one flat list, shaped for #339 as well as for the manifest's `[data]` table.** A manifest entry has a null `fqn`, `type`, `max_age` and `location`. A namespace-level declaration fills them in the same list, beside manifest entries or without them, and a policy's read then names it in `target`. A read is listed under the item it is written in, so a derive's read appears only in `read_by`. `TestPackDescribeSchemaFitsDeclaredData` holds the schema to that.
