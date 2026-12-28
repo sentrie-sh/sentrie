@@ -109,10 +109,13 @@ func (s *CmdTestSuite) TestPackDescribeIsTheSameFromAnyDirectory() {
 	copied := filepath.Join(s.T().TempDir(), "elsewhere")
 	s.Require().NoError(os.CopyFS(copied, os.DirFS(describeFixture)))
 	s.Equal(first, s.describe(copied, "--format", "json"), "a copy in another place")
+	const rule = "acme/access/gate/allow" // its text form reads the source file
+	item := s.describe(describeFixture, rule)
 
 	s.T().Chdir(filepath.Join(copied, "checks"))
 	s.Equal(first, s.describe("..", "--format", "json"), "another working directory")
 	s.Equal(first, s.describe(".", "--format", "json"), "the manifest found in a parent directory")
+	s.Equal(item, s.describe(".", rule), "an item's declaration")
 }
 
 func (s *CmdTestSuite) TestPackDescribeRejectsAnInvalidPack() {
@@ -129,6 +132,10 @@ func (s *CmdTestSuite) TestPackDescribeRejectsAnInvalidPack() {
 				out, _, err := s.runPack("describe", "--pack-location", dir, "--format", format)
 				s.Error(err)
 				s.Empty(out)
+				// An FQN that would resolve does not get past the same checks.
+				out, _, err = s.runPack("describe", "a/p", "--pack-location", dir, "--format", format)
+				s.Error(err)
+				s.Empty(out)
 			})
 		}
 	}
@@ -139,6 +146,12 @@ func (s *CmdTestSuite) TestPackDescribeKeepsWarningsOffStdout() {
 	s.Require().NoError(err)
 	s.True(json.Valid([]byte(out)))
 	s.Contains(stderr, `warning: pack permission "net" is declared but not enforced`)
+	s.NotContains(out, "warning:")
+
+	out, stderr, err = s.runPack("describe", "acme/access", "--pack-location", describeFixture, "--format", "json")
+	s.Require().NoError(err)
+	s.True(json.Valid([]byte(out)), "one item")
+	s.Contains(stderr, "warning:")
 	s.NotContains(out, "warning:")
 }
 
@@ -212,7 +225,7 @@ func (s *CmdTestSuite) TestPackDescribeArguments() {
 	}{
 		{[]string{}, "pack needs a subcommand"},
 		{[]string{"descrbe"}, `pack has no subcommand "descrbe"`},
-		{[]string{"describe", "a/b", "--pack-location", describeFixture}, "no namespace of the pack is, or encloses, a/b; it has:\n  namespaces: acme/access"},
+		{[]string{"describe", "a/b", "--pack-location", describeFixture}, "no namespace of the pack is, or encloses, \"a/b\"; it has:\n  namespaces: acme/access"},
 		{[]string{"describe", "-f", "json"}, `unknown flag "-f"`},
 		{[]string{"describe", "--pack-location", describeFixture, "--format", "xml"}, `unknown --format "xml"`},
 	} {

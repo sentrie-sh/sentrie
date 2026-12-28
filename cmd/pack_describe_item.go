@@ -6,6 +6,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -73,11 +74,11 @@ func describeItem(idx *index.Index, fqn, kind string) (*itemDescription, error) 
 		all := matches
 		matches = slices.DeleteFunc(slices.Clone(all), func(m itemMatch) bool { return m.kind != kind })
 		if len(matches) == 0 {
-			return nil, fmt.Errorf("%s names no %s; it names: %s", fqn, kind, joinMatches(all))
+			return nil, fmt.Errorf("%q names no %s; it names: %s", fqn, kind, joinMatches(all))
 		}
 	}
 	if len(matches) > 1 {
-		return nil, fmt.Errorf("%s is ambiguous: %s. Pass --kind", fqn, joinMatches(matches))
+		return nil, fmt.Errorf("%q is ambiguous: %s. Pass --kind", fqn, joinMatches(matches))
 	}
 
 	m := matches[0]
@@ -164,24 +165,13 @@ func (d *describer) findShared(parent, name string, shapes map[string]*index.Sha
 // the pack stands between.
 func (d *describer) children(ns *index.Namespace) []string {
 	out := []string{}
-	for _, name := range d.namespacesBelow(ns.FQN.String()) {
-		if len(out) == 0 || !strings.HasPrefix(name, out[len(out)-1]+"/") {
+	// Sorted, a namespace comes right before those below it: a slash sorts
+	// before every character a name may hold.
+	for _, name := range slices.Sorted(maps.Keys(d.idx.Namespaces)) {
+		if strings.HasPrefix(name, ns.FQN.String()+"/") && (len(out) == 0 || !strings.HasPrefix(name, out[len(out)-1]+"/")) {
 			out = append(out, name)
 		}
 	}
-	return out
-}
-
-// namespacesBelow lists every namespace under the path fqn, each one after the
-// namespaces that enclose it.
-func (d *describer) namespacesBelow(fqn string) []string {
-	var out []string
-	for _, ns := range d.idx.Namespaces {
-		if strings.HasPrefix(ns.FQN.String(), fqn+"/") {
-			out = append(out, ns.FQN.String())
-		}
-	}
-	slices.Sort(out) // a slash sorts before every character a name may hold
 	return out
 }
 
@@ -201,21 +191,21 @@ func (d *describer) notFound(segments []string) error {
 				ns := d.idx.Namespaces[path]
 				return fmt.Errorf("namespace %s has no policy, shape, derive or child namespace named %q; %s", path, missing,
 					memberList([]memberGroup{
-						{"policies", names(ns.Policies)}, {"shapes", names(ns.Shapes)}, {"derives", names(ns.Derives)},
+						{"policies", slices.Sorted(maps.Keys(ns.Policies))}, {"shapes", slices.Sorted(maps.Keys(ns.Shapes))}, {"derives", slices.Sorted(maps.Keys(ns.Derives))},
 						{"child namespaces", d.children(ns)},
 					}))
 			case "policy":
 				p := d.idx.Namespaces[strings.Join(segments[:n-1], "/")].Policies[segments[n-1]]
 				return fmt.Errorf("policy %s has no rule, shape or derive named %q; %s", path, missing,
 					memberList([]memberGroup{
-						{"rules", names(p.Rules)}, {"shapes", names(p.Shapes)}, {"derives", names(p.Derives)},
+						{"rules", slices.Sorted(maps.Keys(p.Rules))}, {"shapes", slices.Sorted(maps.Keys(p.Shapes))}, {"derives", slices.Sorted(maps.Keys(p.Derives))},
 					}))
 			}
 		}
-		return fmt.Errorf("%s names a %s, which holds no other item, so %s names nothing",
+		return fmt.Errorf("%q names a %s, which holds no other item, so %q names nothing",
 			path, joinMatches(matches), strings.Join(segments, "/"))
 	}
-	return fmt.Errorf("no namespace of the pack is, or encloses, %s; %s", strings.Join(segments, "/"), memberList([]memberGroup{{"namespaces", names(d.idx.Namespaces)}}))
+	return fmt.Errorf("no namespace of the pack is, or encloses, %q; %s", strings.Join(segments, "/"), memberList([]memberGroup{{"namespaces", slices.Sorted(maps.Keys(d.idx.Namespaces))}}))
 }
 
 type memberGroup struct {
@@ -234,15 +224,6 @@ func memberList(groups []memberGroup) string {
 	if out == head {
 		return "it is empty"
 	}
-	return out
-}
-
-func names[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for name := range m {
-		out = append(out, name)
-	}
-	slices.Sort(out)
 	return out
 }
 
@@ -284,5 +265,5 @@ func describeTarget(args []string) (string, error) {
 		}
 		return words[0], nil
 	}
-	return "", fmt.Errorf("pack describe takes one FQN, got extra arguments: %s", strings.Join(words[1:], " "))
+	return "", fmt.Errorf("pack describe takes one FQN, got extra arguments: %q", words[1:])
 }

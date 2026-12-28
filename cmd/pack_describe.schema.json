@@ -347,6 +347,12 @@
             "properties": {
               "item": {
                 "$ref": "#/definitions/namespace"
+              },
+              "children": {
+                "type": "array"
+              },
+              "attachments": {
+                "type": "null"
               }
             }
           }
@@ -363,6 +369,12 @@
             "properties": {
               "item": {
                 "$ref": "#/definitions/policy"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
               }
             }
           }
@@ -379,6 +391,12 @@
             "properties": {
               "item": {
                 "$ref": "#/definitions/rule"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "array"
               }
             }
           }
@@ -395,6 +413,12 @@
             "properties": {
               "item": {
                 "$ref": "#/definitions/shape"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
               }
             }
           }
@@ -411,6 +435,12 @@
             "properties": {
               "item": {
                 "$ref": "#/definitions/derive"
+              },
+              "children": {
+                "type": "null"
+              },
+              "attachments": {
+                "type": "null"
               }
             }
           }

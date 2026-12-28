@@ -84,6 +84,19 @@ func (s *CmdTestSuite) TestPackDescribeItemMatchesSchema() {
 				result, err = schema.Validate(gojsonschema.NewGoLoader(doc))
 				s.Require().NoError(err)
 				s.False(result.Valid(), "an entry without its location")
+
+				// children and attachments are null for exactly the other kinds.
+				for _, field := range []string{"children", "attachments"} {
+					s.Require().NoError(json.Unmarshal([]byte(out), &doc))
+					if doc[field] == nil {
+						doc[field] = []any{}
+					} else {
+						doc[field] = nil
+					}
+					result, err = schema.Validate(gojsonschema.NewGoLoader(doc))
+					s.Require().NoError(err)
+					s.False(result.Valid(), field)
+				}
 			})
 		}
 	}
@@ -155,7 +168,7 @@ func (s *CmdTestSuite) writeNestedPack() string {
 func (s *CmdTestSuite) TestPackDescribeAmbiguousItem() {
 	dir := s.writeNestedPack()
 	out, _, err := s.runPack("describe", "a/b/c", "--pack-location", dir)
-	s.ErrorContains(err, "a/b/c is ambiguous: namespace, rule (in policy a/b). Pass --kind")
+	s.ErrorContains(err, "\"a/b/c\" is ambiguous: namespace, rule (in policy a/b). Pass --kind")
 	s.Empty(out)
 	for _, kind := range []string{"namespace", "rule"} {
 		s.True(strings.HasPrefix(s.describe(dir, "a/b/c", "--kind", kind), kind+" a/b/c"), kind)
@@ -164,7 +177,7 @@ func (s *CmdTestSuite) TestPackDescribeAmbiguousItem() {
 	_, _, err = s.runPack("describe", "acme/access/gate/Verdict", "--pack-location", describeFixture)
 	s.ErrorContains(err, "is ambiguous: rule (in policy acme/access/gate), shape (in policy acme/access/gate)")
 	_, _, err = s.runPack("describe", "a/b/c", "--kind", "shape", "--pack-location", dir)
-	s.ErrorContains(err, "a/b/c names no shape; it names: namespace, rule (in policy a/b)")
+	s.ErrorContains(err, "\"a/b/c\" names no shape; it names: namespace, rule (in policy a/b)")
 }
 
 // A child is a namespace with no other namespace in between. a/x_y starts with
@@ -200,8 +213,8 @@ func (s *CmdTestSuite) TestPackDescribeItemNotFound() {
 				"  rules: Verdict, allow, known, within\n  shapes: Verdict\n  derives: double",
 		},
 		{describeFixture, "acme/access/gat/allow", "namespace acme/access has no policy, shape, derive or child namespace named \"gat\""},
-		{describeFixture, "acme/access/gate/allow/x", "acme/access/gate/allow names a rule (in policy acme/access/gate), which holds no other item"},
-		{describeFixture, "acme", "no namespace of the pack is, or encloses, acme; it has:\n  namespaces: acme/access"},
+		{describeFixture, "acme/access/gate/allow/x", "\"acme/access/gate/allow\" names a rule (in policy acme/access/gate), which holds no other item"},
+		{describeFixture, "acme", "no namespace of the pack is, or encloses, \"acme\"; it has:\n  namespaces: acme/access"},
 		{nested, "a/b/c/x", "namespace a/b/c has no policy, shape, derive or child namespace named \"x\"; it has:\n  shapes: S\n  child namespaces: a/b/c/d"},
 		{describeFixture, "acme//access", "is not an FQN"},
 		{describeFixture, "acme/access/", "is not an FQN"},
@@ -232,7 +245,7 @@ func (s *CmdTestSuite) TestPackDescribeItemArguments() {
 		want string
 	}{
 		{[]string{"--skip-engine-check", fqn}, `--skip-engine-check takes no value (got "acme/access/gate"); put it after the FQN`},
-		{[]string{fqn, "extra", "words"}, "takes one FQN, got extra arguments: extra words"},
+		{[]string{fqn, "extra", "words"}, "takes one FQN, got extra arguments: [\"extra\" \"words\"]"},
 		{[]string{""}, "got an empty FQN"},
 		{[]string{fqn, "--kind", "fact"}, `unknown --kind "fact": use one of namespace, policy, rule, shape, derive`},
 		{[]string{fqn, "--kind"}, "--kind needs a value"},
@@ -255,4 +268,20 @@ func (s *CmdTestSuite) TestPackDescribeItemEscapesTheDeclaration() {
 	s.Contains(out, `rule ok = "\u202e" == "x"`)
 	s.NotContains(out, "\x1b")
 	s.NotContains(out, "\u202e")
+}
+
+// The declaration is printed from the file's text, which holds the comments and
+// heredoc tags the parsed statement does not.
+func (s *CmdTestSuite) TestPackDescribeItemDeclarationKeepsTheSourceLayout() {
+	dir := s.writeTestPack(strings.ReplaceAll("namespace a\npolicy p {\n  -- why\n  rule ok = <<<TXT\n"+
+		"first\nsecond\nTXT\n    == \"x\"\n  export decision of ok\n}\n", "\n", "\r\n"))
+	const heredoc = "<<<TXT\nfirst\nsecond\nTXT\n"
+	s.True(strings.HasSuffix(s.describe(dir, "a/p/ok"), "\n\nrule ok = "+heredoc+"  == \"x\"\n"))
+	s.True(strings.HasSuffix(s.describe(dir, "a/p"),
+		"\n\npolicy p {\n  -- why\n  rule ok = "+heredoc+"    == \"x\"\n  export decision of ok\n}\n"))
+}
+
+func (s *CmdTestSuite) TestPackDescribeItemKeepsHeredocWhitespace() {
+	dir := s.writeTestPack("namespace a\npolicy p {\n  rule r = <<<T\n\tindented  \nT\n  export decision of r\n}\n")
+	s.Contains(s.describe(dir, "a/p/r"), "\n\tindented  \n")
 }

@@ -24,6 +24,16 @@ func (t *textReport) line(indent int, format string, args ...any) {
 	t.out.WriteString(printable(strings.TrimRight(text, " ")) + "\n")
 }
 
+// source prints one line of source as it is: a heredoc's tabs and trailing
+// spaces are part of its value. Every other control character is escaped.
+func (t *textReport) source(text string) {
+	parts := strings.Split(text, "\t")
+	for i, part := range parts {
+		parts[i] = printable(part)
+	}
+	t.out.WriteString(strings.Join(parts, "\t") + "\n")
+}
+
 // rows prints a label beside the first value and aligns the rest under it.
 func (t *textReport) rows(indent int, label string, values []string) {
 	for _, v := range values {
@@ -61,9 +71,7 @@ func writePackText(w io.Writer, doc *packDescription) error {
 		{"license", doc.Pack.License},
 		{"repository", doc.Pack.Repository},
 	} {
-		if f.value != nil {
-			t.rows(0, f.label, []string{*f.value})
-		}
+		t.optionalRow(0, f.label, f.value)
 	}
 	var authors []string
 	for _, name := range slices.Sorted(maps.Keys(doc.Pack.Authors)) {
@@ -216,7 +224,7 @@ func writeItemText(w io.Writer, doc *itemDescription) error {
 		}
 		t.line(0, "")
 		for text := range strings.SplitSeq(source, "\n") {
-			t.line(0, "%s", text)
+			t.source(text)
 		}
 	}
 	return t.writeTo(w)

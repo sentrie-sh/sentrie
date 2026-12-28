@@ -18,3 +18,10 @@
 
 ### 11:59 - `sentrie fmt` could not print a `data` declaration
 - Found because the text format prints a policy's declaration: the formatter had no case for `ast.DataStatement` (#169), so `sentrie fmt` failed on every file with one. It is fixed here in its own commit, because this layer does not work without it.
+
+### 12:02 - Test and review passes
+- The test agent extended three tests to items and added one for declarations in a CRLF file with a heredoc, each proved to fail under a matching break. It found that a tab in a heredoc printed as an escape in the declaration.
+- The reviewer approved. Taken: the schema now says per kind whether `children` and `attachments` are null, instead of only describing it; user input in errors is quoted; a declaration keeps the trailing spaces of a heredoc; `rejectArguments` lost the parameters only `pack describe` needed; three small simplifications.
+- Decision: declaration lines keep tabs, which cannot forge a line or move the cursor up. Every other control character is still escaped there.
+- Seen but not part of this layer: a source file that starts with a UTF-8 byte order mark does not parse.
+- _Model: claude-opus-5-6, subagents: 1x sonnet, 1x opus_
