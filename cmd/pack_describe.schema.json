@@ -1,7 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json",
   "title": "sentrie pack describe",
-  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, so consumers must ignore fields they do not know. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
+  "description": "The document printed by `sentrie pack describe --format json`. New fields may be added within a describe_version, and so may new values of an enum, so consumers must accept fields and enum values they do not know. Collections are sorted by name unless stated otherwise. Types are source text, as `sentrie fmt` prints them.",
   "type": "object",
   "required": [
     "describe_version",
@@ -59,7 +60,7 @@
         "string",
         "null"
       ],
-      "description": "The [engine] version constraint"
+      "description": "The [engine] version constraint, in normal form: \">=0.0.1, <9\" reads \">=0.0.1 <9\""
     },
     "permissions": {
       "type": "object",
@@ -82,7 +83,7 @@
     },
     "metadata": {
       "type": "object",
-      "description": "The [metadata] table, verbatim",
+      "description": "The [metadata] table. TOML dates and times become strings, and 1.0 becomes 1",
       "additionalProperties": true
     },
     "data": {
@@ -108,12 +109,16 @@
               "type": "object",
               "required": [
                 "policy",
+                "alias",
                 "type"
               ],
               "properties": {
                 "policy": {
                   "type": "string",
                   "description": "FQN of the policy"
+                },
+                "alias": {
+                  "type": "string"
                 },
                 "type": {
                   "type": [
@@ -224,6 +229,7 @@
       "type": "object",
       "required": [
         "name",
+        "fqn",
         "location",
         "files",
         "shapes",
@@ -235,8 +241,17 @@
           "type": "string",
           "description": "The FQN"
         },
+        "fqn": {
+          "type": "string",
+          "description": "The same as name"
+        },
         "location": {
-          "$ref": "#/definitions/location"
+          "description": "The namespace statement of the first of its files, in path order",
+          "allOf": [
+            {
+              "$ref": "#/definitions/location"
+            }
+          ]
         },
         "files": {
           "type": "array",
@@ -349,6 +364,7 @@
         "type",
         "required",
         "constraints",
+        "declared_in",
         "location"
       ],
       "properties": {
@@ -385,8 +401,11 @@
           "description": "Constraints on the field's own type, in source order. Those on a union member or an element type appear only in type"
         },
         "declared_in": {
-          "type": "string",
-          "description": "FQN of the shape that declares the field, when it was composed in"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "FQN of the shape that declares the field when it was composed in; null for a field of its own"
         },
         "location": {
           "$ref": "#/definitions/location"

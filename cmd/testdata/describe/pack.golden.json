@@ -45,10 +45,12 @@
       "declarations": [
         {
           "policy": "acme/access/audit",
+          "alias": "roles",
           "type": null
         },
         {
           "policy": "acme/access/gate",
+          "alias": "table",
           "type": "dict[list[string]]"
         }
       ]
@@ -71,6 +73,7 @@
   "namespaces": [
     {
       "name": "acme/access",
+      "fqn": "acme/access",
       "location": {
         "file": "access.sentrie",
         "line": 4,
@@ -130,6 +133,7 @@
                   ]
                 }
               ],
+              "declared_in": null,
               "location": {
                 "file": "access.sentrie",
                 "line": 12,
@@ -141,6 +145,7 @@
               "type": "list[string @maxlength(20)]",
               "required": false,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "access.sentrie",
                 "line": 13,
@@ -152,6 +157,7 @@
               "type": "string | number @min(1) @max(3)",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "access.sentrie",
                 "line": 11,
@@ -184,6 +190,7 @@
                   ]
                 }
               ],
+              "declared_in": null,
               "location": {
                 "file": "access.sentrie",
                 "line": 7,
@@ -419,6 +426,7 @@
                   "type": "boolean",
                   "required": true,
                   "constraints": [],
+                  "declared_in": null,
                   "location": {
                     "file": "access.sentrie",
                     "line": 43,

@@ -36,3 +36,8 @@
 - The test agent added `TestPackDescribeResolvesAcrossNamespaces` and `TestPackDescribeEmptyPackMatchesSchema`, each proved to fail under a matching break.
 - It found that `use { x } from @foo/bar` was reported as `builtin`. Validation accepts such a module and the runtime then refuses to load it. Decision: `kind` is `unknown` for any library other than `@sentrie` and `@local`, since a reviewer must not read it as a trusted builtin.
 - _Model: claude-opus-5-6, subagents: 1x sonnet_
+
+### 12:10 - Review findings
+- The reviewer found no bug, and one contract gap: a namespace carried its FQN only as `name`, so code keyed by kind and `fqn` failed on it. It now has `fqn` too.
+- Suggestions taken, because the contract is cheapest to change before a release: `declared_in` is always present and `null` for a shape's own field; a pack data declaration names its `alias`, since one policy may read an entry twice; the schema says that enum values may be added, that `engine` and `metadata` are normalised, and where a namespace's `location` points; the schema has an `$id`, which the help text cites; and `rejectArguments` replaces the positional check that `validate` and `describe` each had.
+- _Model: claude-opus-5-6, subagents: 1x opus_

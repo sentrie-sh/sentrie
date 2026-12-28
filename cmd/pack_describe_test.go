@@ -162,6 +162,7 @@ func (s *CmdTestSuite) TestPackDescribeArguments() {
 		{[]string{}, "pack needs a subcommand"},
 		{[]string{"descrbe"}, `pack has no subcommand "descrbe"`},
 		{[]string{"describe", "a/b", "--pack-location", describeFixture}, `takes no arguments, got "a/b"`},
+		{[]string{"describe", "-f", "json"}, `unknown flag "-f"`},
 		{[]string{"describe", "--pack-location", describeFixture, "--format", "xml"}, `unknown --format "xml"`},
 	} {
 		s.Run(strings.Join(tc.args, " "), func() {

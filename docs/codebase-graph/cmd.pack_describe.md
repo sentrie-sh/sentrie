@@ -39,5 +39,6 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
 - **Dependencies Risk:**
   - **The output must be identical on every machine.** No absolute path, timestamp or build information may enter the document.
   - **`describe_version` changes only for a breaking change.** The published schema leaves objects open so a new field is not breaking; the tests close them, so a field missing from the schema fails there.
+  - **`null` means absent.** A missing value is a null, never a missing key. The one exception is a shape, which has either `alias_of` or `with`, `open` and `fields`.
   - **An FQN alone does not identify an item.** A policy's shape and rule may share one, so consumers key by kind and FQN.
   - **`constraints` lists only a field's own constraints.** Those on a union member or an element type appear only inside `type`.

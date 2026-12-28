@@ -59,6 +59,7 @@ type packDataDescription struct {
 // dataDeclaration is one policy's `data` declaration of a pack data entry.
 type dataDeclaration struct {
 	Policy string  `json:"policy"`
+	Alias  string  `json:"alias"`
 	Type   *string `json:"type"`
 }
 
@@ -79,7 +80,8 @@ type sourceLocation struct {
 }
 
 type namespaceDescription struct {
-	Name     string              `json:"name"`
+	Name     string              `json:"name"` // the full FQN, as the source writes it
+	FQN      string              `json:"fqn"`
 	Location sourceLocation      `json:"location"`
 	Files    []string            `json:"files"`
 	Shapes   []shapeDescription  `json:"shapes"`
@@ -108,7 +110,7 @@ type fieldDescription struct {
 	Type        string                  `json:"type"`
 	Required    bool                    `json:"required"`
 	Constraints []constraintDescription `json:"constraints"`
-	DeclaredIn  string                  `json:"declared_in,omitempty"` // set on a field taken in through `with`
+	DeclaredIn  *string                 `json:"declared_in"` // set on a field taken in through `with`
 	Location    sourceLocation          `json:"location"`
 }
 
@@ -259,7 +261,7 @@ func (d *describer) pack() *packDescription {
 			s.ExportedDecisions += len(pol.Exports)
 			s.Facts += len(pol.Facts)
 			for _, data := range pol.Data {
-				readers[data.Name] = append(readers[data.Name], dataDeclaration{Policy: pol.FQN, Type: data.Type})
+				readers[data.Name] = append(readers[data.Name], dataDeclaration{Policy: pol.FQN, Alias: data.Alias, Type: data.Type})
 			}
 		}
 	}
@@ -276,6 +278,7 @@ func (d *describer) pack() *packDescription {
 func (d *describer) namespace(ns *index.Namespace) namespaceDescription {
 	out := namespaceDescription{
 		Name:     ns.FQN.String(),
+		FQN:      ns.FQN.String(),
 		Location: d.location(ns.Statement.Span()),
 		Files:    []string{},
 		Shapes:   d.shapes(ns.Shapes, ns.ShapeExports),
@@ -327,7 +330,7 @@ func (d *describer) shapeBody(s *index.Shape) *shapeBody {
 			field.Type = *t
 		}
 		if f.DeclaredIn != nil && f.DeclaredIn != s {
-			field.DeclaredIn = f.DeclaredIn.FQN.String()
+			field.DeclaredIn = new(f.DeclaredIn.FQN.String())
 		}
 		for _, c := range f.TypeRef.GetConstraints() {
 			args := make([]string, 0, len(c.Args))

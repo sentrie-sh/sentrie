@@ -45,7 +45,8 @@ pack is, what it requires, and what every namespace and policy in it declares.
 It evaluates no rule. An invalid pack exits non-zero and prints nothing on
 stdout. Warnings go to stderr, so stdout holds only the report.
 
-The report is a JSON document whose schema is cmd/pack_describe.schema.json.
+The report is a JSON document with a published schema:
+https://raw.githubusercontent.com/sentrie-sh/sentrie/main/cmd/pack_describe.schema.json
 The document is identical for the same pack on any machine.
 `
 
@@ -70,11 +71,8 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
-	// cling binds positionals without complaint, as in validateCmd.
-	for _, a := range args {
-		if !strings.HasPrefix(a, "--") {
-			return fmt.Errorf("pack describe takes no arguments, got %q: it reports the whole pack given by --pack-location", a)
-		}
+	if err := rejectArguments("pack describe", "reports", args); err != nil {
+		return err
 	}
 	if input.Format != "json" {
 		return fmt.Errorf("unknown --format %q: use json", input.Format)

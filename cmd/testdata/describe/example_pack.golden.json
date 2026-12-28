@@ -54,6 +54,7 @@
   "namespaces": [
     {
       "name": "sh/sentrie/example",
+      "fqn": "sh/sentrie/example",
       "location": {
         "file": "minimal.sentrie",
         "line": 4,
@@ -80,6 +81,7 @@
               "type": "string",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "minimal.sentrie",
                 "line": 7,
@@ -91,6 +93,7 @@
               "type": "string",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "minimal.sentrie",
                 "line": 8,
@@ -417,6 +420,7 @@
     },
     {
       "name": "sh/sentrie/example/pipeline",
+      "fqn": "sh/sentrie/example/pipeline",
       "location": {
         "file": "pipeline_basics.sentrie",
         "line": 1,
@@ -488,6 +492,7 @@
     },
     {
       "name": "sh/sentrie/example/pipeline/memoized",
+      "fqn": "sh/sentrie/example/pipeline/memoized",
       "location": {
         "file": "pipeline_memoized_calls.sentrie",
         "line": 1,
@@ -570,6 +575,7 @@
     },
     {
       "name": "sh/sentrie/example/pipeline/module",
+      "fqn": "sh/sentrie/example/pipeline/module",
       "location": {
         "file": "pipeline_module_calls.sentrie",
         "line": 1,
@@ -672,6 +678,7 @@
     },
     {
       "name": "sh/sentrie/example/pipeline/placeholder",
+      "fqn": "sh/sentrie/example/pipeline/placeholder",
       "location": {
         "file": "pipeline_placeholder.sentrie",
         "line": 1,
@@ -786,6 +793,7 @@
     },
     {
       "name": "sh/sentrie/example/shapes",
+      "fqn": "sh/sentrie/example/shapes",
       "location": {
         "file": "shapes.sentrie",
         "line": 4,
@@ -812,6 +820,7 @@
               "type": "number",
               "required": false,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "shapes.sentrie",
                 "line": 8,
@@ -823,6 +832,7 @@
               "type": "string",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "shapes.sentrie",
                 "line": 7,
@@ -834,6 +844,7 @@
               "type": "User",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "shapes.sentrie",
                 "line": 9,
@@ -904,6 +915,7 @@
     },
     {
       "name": "user_management",
+      "fqn": "user_management",
       "location": {
         "file": "policy.sentrie",
         "line": 1,
@@ -930,6 +942,7 @@
               "type": "string",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "policy.sentrie",
                 "line": 4,
@@ -941,6 +954,7 @@
               "type": "string",
               "required": true,
               "constraints": [],
+              "declared_in": null,
               "location": {
                 "file": "policy.sentrie",
                 "line": 5,

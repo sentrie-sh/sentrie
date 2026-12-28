@@ -50,23 +50,31 @@ func validateCmd(ctx context.Context, args []string) error {
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
-	// validate checks the whole pack; it used to accept a rule target and
-	// facts and ignore both (#155). cling hands the action its positionals
-	// followed by every flag as --name=value, and binds positionals without
-	// complaint; a single-dash word such as -x is a positional to cling, so
-	// only a "--" prefix marks a flag.
+	// validate used to accept a rule target and facts and ignore both (#155).
+	if err := rejectArguments("validate", "checks", args); err != nil {
+		return err
+	}
+
+	_, err := validatePack(ctx, os.Stderr, input.PackLocation, input.Capabilities, input.SkipEngineCheck)
+	return err
+}
+
+// rejectArguments fails when a command that works on the whole pack is given
+// a positional; does says what the command does with the pack. cling hands the
+// action its positionals followed by every flag as --name=value, and binds
+// positionals without complaint; a single-dash word such as -x is a positional
+// to cling, so only a "--" prefix marks a flag.
+func rejectArguments(command, does string, args []string) error {
 	for _, a := range args {
 		if strings.HasPrefix(a, "--") {
 			continue
 		}
 		if strings.HasPrefix(a, "-") {
-			return fmt.Errorf("validate: unknown flag %q: flags take two dashes, as in --pack-location", a)
+			return fmt.Errorf("%s: unknown flag %q: flags take two dashes, as in --pack-location", command, a)
 		}
-		return fmt.Errorf("validate takes no arguments, got %q: it checks the whole pack given by --pack-location", a)
+		return fmt.Errorf("%s takes no arguments, got %q: it %s the whole pack given by --pack-location", command, a, does)
 	}
-
-	_, err := validatePack(ctx, os.Stderr, input.PackLocation, input.Capabilities, input.SkipEngineCheck)
-	return err
+	return nil
 }
 
 // validatePack loads the pack at location, indexes it and runs every static
