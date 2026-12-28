@@ -1,0 +1,39 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "describe-fixture",
+    "version": "2.1.0"
+  },
+  "kind": "derive",
+  "fqn": "acme/access/over",
+  "item": {
+    "name": "over",
+    "fqn": "acme/access/over",
+    "exported": true,
+    "location": {
+      "file": "access.sentrie",
+      "line": 21,
+      "column": 1
+    },
+    "parameters": [
+      {
+        "name": "value",
+        "type": "number @min(0)",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "number",
+        "required": true
+      },
+      {
+        "name": "slack",
+        "type": "number",
+        "required": false
+      }
+    ],
+    "returns": "boolean"
+  },
+  "children": null,
+  "attachments": null
+}

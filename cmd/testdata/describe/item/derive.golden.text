@@ -1,0 +1,11 @@
+derive acme/access/over (exported)
+pack         describe-fixture 2.1.0
+location     access.sentrie:21:1
+parameters   value: number @min(0)
+             limit: number
+             slack?: number
+returns      boolean
+
+derive over = (value: number @min(0), limit: number, slack?: number): boolean => {
+  yield value > limit
+}

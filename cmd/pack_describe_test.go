@@ -70,8 +70,10 @@ func closeObjects(node any) {
 		if _, ok := n["properties"].(map[string]any); ok {
 			n["additionalProperties"] = false
 		}
-		for _, v := range n {
-			closeObjects(v)
+		for k, v := range n {
+			if k != "if" && k != "then" { // these name part of an object the schema lists in full elsewhere
+				closeObjects(v)
+			}
 		}
 	case []any:
 		for _, v := range n {
@@ -210,7 +212,7 @@ func (s *CmdTestSuite) TestPackDescribeArguments() {
 	}{
 		{[]string{}, "pack needs a subcommand"},
 		{[]string{"descrbe"}, `pack has no subcommand "descrbe"`},
-		{[]string{"describe", "a/b", "--pack-location", describeFixture}, `takes no arguments, got "a/b"`},
+		{[]string{"describe", "a/b", "--pack-location", describeFixture}, "no namespace of the pack is, or encloses, a/b; it has:\n  namespaces: acme/access"},
 		{[]string{"describe", "-f", "json"}, `unknown flag "-f"`},
 		{[]string{"describe", "--pack-location", describeFixture, "--format", "xml"}, `unknown --format "xml"`},
 	} {

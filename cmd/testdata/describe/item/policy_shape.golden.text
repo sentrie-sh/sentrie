@@ -1,0 +1,8 @@
+shape acme/access/gate/Verdict
+pack         describe-fixture 2.1.0
+location     access.sentrie:42:3
+fields       ok: boolean
+
+shape Verdict {
+  ok: boolean
+}

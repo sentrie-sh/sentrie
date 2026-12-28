@@ -25,6 +25,21 @@ func (s *FormatTestSuite) TestTypeRefKeepsConstraints() {
 	s.Error(err)
 }
 
+// A nested statement prints from the first column, with the comments, blank
+// lines and heredoc tags of its source.
+func (s *FormatTestSuite) TestStatementPrintsOneStatement() {
+	src := []byte("namespace a\npolicy p {\n    rule r = {\n      -- why\n      let x = 1\n\n      yield x>0\n    }\n}\n")
+	prg, err := parse(s.T().Context(), "t.sentrie", src)
+	s.Require().NoError(err)
+	policy, ok := prg.Statements[1].(*ast.PolicyStatement)
+	s.Require().True(ok)
+	got, err := Statement(policy.Statements[0], src)
+	s.Require().NoError(err)
+	s.Equal("rule r = {\n  -- why\n  let x = 1\n\n  yield x > 0\n}", got)
+	_, err = Statement(nil, nil)
+	s.Error(err)
+}
+
 func (s *FormatTestSuite) TestSourcePrintsDataDeclarations() {
 	got, err := Source(s.T().Context(), "t.sentrie", []byte("namespace a\npolicy p {\n"+
 		"  data  plain\n  data same as same\n  data roles:dict[list[string]]  as table\n  rule r = true\n}\n"))

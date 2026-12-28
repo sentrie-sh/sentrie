@@ -54,10 +54,10 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **Side Effects:** Reads the pack; writes warnings to `stderr`.
   - **Exceptions:** The first failing check.
 
-- **Signature:** `sentrie pack describe [--pack-location .] [--format text|json] [--skip-engine-check]` ([#337](https://github.com/sentrie-sh/sentrie/issues/337))
-  - **Behavior:** Validates the pack with `validatePack`, then prints what [[cmd.pack_describe]] reports. It evaluates nothing and takes no positional argument yet.
+- **Signature:** `sentrie pack describe [<fqn>] [--kind <kind>] [--pack-location .] [--format text|json] [--skip-engine-check]` ([#337](https://github.com/sentrie-sh/sentrie/issues/337))
+  - **Behavior:** Validates the pack with `validatePack`, then prints what [[cmd.pack_describe]] reports. It evaluates nothing. An optional FQN selects one item, and `--kind` chooses between items that share the FQN. `describeTarget` reads the positional before the flags are bound, so a `--skip-engine-check` that swallowed the FQN is reported as that.
   - **Side Effects:** The report on stdout; warnings on stderr.
-  - **Exceptions:** Any validation failure, with nothing on stdout; an unknown `--format`; a positional argument. `sentrie pack` alone or with an unknown subcommand is an error raised by `packCmd`, because cling hands an unknown child to its parent.
+  - **Exceptions:** Any validation failure, with nothing on stdout; an unknown `--format` or `--kind`; `--kind` without an FQN; more than one positional; an FQN that names nothing or, without `--kind`, more than one item. `sentrie pack` alone or with an unknown subcommand is an error raised by `packCmd`, because cling hands an unknown child to its parent.
 
 - **Signature:** `packPermissions(p) -> []packPermission`
   - **Behavior:** Every `[permissions]` kind with its declared values and whether it is enforced. The one place that says which kinds are enforced; the unenforced-permission warning and `pack describe` both read it.

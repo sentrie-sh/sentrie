@@ -1,0 +1,9 @@
+derive acme/access/gate/double
+pack         describe-fixture 2.1.0
+location     access.sentrie:46:3
+parameters   n: number
+returns      number
+
+derive double = (n: number): number => {
+  yield n * 2
+}

@@ -121,6 +121,14 @@ func Expression(e ast.Expression) (string, error) {
 	return fragment(func(p *printer) { p.expr(e) })
 }
 
+// Statement prints s on its own, from the first column, as Program prints it.
+// src is the text of the file s was parsed from, or nil, as for Program.
+func Statement(s ast.Statement, src []byte) (string, error) {
+	p := &printer{src: src, lines: strings.Split(string(src), "\n"), out: &strings.Builder{}, atStart: true}
+	p.entries([]entry{p.stmtEntry(s)}, false)
+	return p.out.String(), p.err
+}
+
 func fragment(print func(*printer)) (string, error) {
 	p := &printer{out: &strings.Builder{}, atStart: true}
 	print(p)

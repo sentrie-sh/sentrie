@@ -13,22 +13,38 @@ import (
 	"unicode"
 )
 
-// writePackText prints doc as a readable tree. Every line goes through
-// printable: a pack under review must not drive the terminal or forge a line.
-func writePackText(w io.Writer, doc *packDescription) error {
-	b := &strings.Builder{}
-	line := func(indent int, format string, args ...any) {
-		text := strings.Repeat("  ", indent) + fmt.Sprintf(format, args...)
-		b.WriteString(printable(strings.TrimRight(text, " ")) + "\n")
-	}
-	// rows prints a label beside the first value and aligns the rest under it.
-	rows := func(indent int, label string, values []string) {
-		for _, v := range values {
-			line(indent, "%-12s %s", label, v)
-			label = ""
-		}
-	}
+// textReport builds a readable tree. Every line goes through printable: a pack
+// under review must not drive the terminal or forge a line.
+type textReport struct {
+	out strings.Builder
+}
 
+func (t *textReport) line(indent int, format string, args ...any) {
+	text := strings.Repeat("  ", indent) + fmt.Sprintf(format, args...)
+	t.out.WriteString(printable(strings.TrimRight(text, " ")) + "\n")
+}
+
+// rows prints a label beside the first value and aligns the rest under it.
+func (t *textReport) rows(indent int, label string, values []string) {
+	for _, v := range values {
+		t.line(indent, "%-12s %s", label, v)
+		label = ""
+	}
+}
+
+func (t *textReport) optionalRow(indent int, label string, value *string) {
+	if value != nil {
+		t.rows(indent, label, []string{*value})
+	}
+}
+
+func (t *textReport) writeTo(w io.Writer) error {
+	_, err := io.WriteString(w, t.out.String())
+	return err
+}
+
+func writePackText(w io.Writer, doc *packDescription) error {
+	t := &textReport{}
 	head := doc.Pack.Name
 	if doc.Pack.Version != nil {
 		head += " " + *doc.Pack.Version
@@ -36,7 +52,7 @@ func writePackText(w io.Writer, doc *packDescription) error {
 	if doc.Engine != nil {
 		head += "   engine " + *doc.Engine
 	}
-	line(0, "%s", head)
+	t.line(0, "%s", head)
 	for _, f := range []struct {
 		label string
 		value *string
@@ -46,14 +62,14 @@ func writePackText(w io.Writer, doc *packDescription) error {
 		{"repository", doc.Pack.Repository},
 	} {
 		if f.value != nil {
-			rows(0, f.label, []string{*f.value})
+			t.rows(0, f.label, []string{*f.value})
 		}
 	}
 	var authors []string
 	for _, name := range slices.Sorted(maps.Keys(doc.Pack.Authors)) {
 		authors = append(authors, name+" <"+doc.Pack.Authors[name]+">")
 	}
-	rows(0, "authors", authors)
+	t.rows(0, "authors", authors)
 	var perms []string
 	for _, name := range []string{"env", "fs_read", "net"} {
 		if p := doc.Permissions[name]; len(p.Declared) > 0 {
@@ -64,71 +80,146 @@ func writePackText(w io.Writer, doc *packDescription) error {
 			perms = append(perms, fmt.Sprintf("%s: %s (%s)", name, strings.Join(p.Declared, ", "), state))
 		}
 	}
-	rows(0, "permissions", perms)
-	rows(0, "data", textOf(doc.Data, dataText))
+	t.rows(0, "permissions", perms)
+	t.rows(0, "data", textOf(doc.Data, dataText))
 
 	for _, ns := range doc.Namespaces {
-		line(0, "")
-		line(0, "%s", ns.Name)
-		for _, s := range ns.Shapes {
-			line(1, "%s", shapeText(s))
+		t.line(0, "")
+		t.line(0, "%s", ns.Name)
+		t.members(1, ns)
+	}
+	return t.writeTo(w)
+}
+
+// members prints what ns declares.
+func (t *textReport) members(indent int, ns namespaceDescription) {
+	for _, s := range ns.Shapes {
+		t.line(indent, "%s", shapeText(s))
+	}
+	for _, d := range ns.Derives {
+		t.line(indent, "%s", deriveText(d))
+	}
+	for _, p := range ns.Policies {
+		head := "policy " + p.Name
+		if p.Version != nil {
+			head += " " + *p.Version
 		}
-		for _, d := range ns.Derives {
-			line(1, "%s", deriveText(d))
+		if p.Title != nil {
+			head += " - " + *p.Title
 		}
-		for _, p := range ns.Policies {
-			head := "policy " + p.Name
-			if p.Version != nil {
-				head += " " + *p.Version
-			}
-			if p.Title != nil {
-				head += " - " + *p.Title
-			}
-			line(1, "%s", head)
-			if p.Description != nil && *p.Description != "" {
-				rows(2, "description", []string{*p.Description})
-			}
-			if len(p.Tags) > 0 {
-				tags := textOf(p.Tags, func(t tagDescription) string { return t.Key + "=" + t.Value })
-				rows(2, "tags", []string{strings.Join(tags, ", ")})
-			}
-			rows(2, "facts", textOf(p.Facts, factText))
-			rows(2, "data", textOf(p.Data, func(d policyDataDescription) string {
-				out := d.Name + typeSuffix(d.Type)
-				if d.Alias != nil {
-					out += aliasSuffix(d.Name, *d.Alias)
+		t.line(indent, "%s", head)
+		t.policy(indent+1, p)
+	}
+}
+
+// policy prints everything about p but its name, version and title.
+func (t *textReport) policy(indent int, p policyDescription) {
+	if p.Description != nil && *p.Description != "" {
+		t.rows(indent, "description", []string{*p.Description})
+	}
+	if len(p.Tags) > 0 {
+		tags := textOf(p.Tags, func(t tagDescription) string { return t.Key + "=" + t.Value })
+		t.rows(indent, "tags", []string{strings.Join(tags, ", ")})
+	}
+	t.rows(indent, "facts", textOf(p.Facts, factText))
+	t.rows(indent, "data", textOf(p.Data, func(d policyDataDescription) string {
+		out := d.Name + typeSuffix(d.Type)
+		if d.Alias != nil {
+			out += aliasSuffix(d.Name, *d.Alias)
+		}
+		return out
+	}))
+	t.rows(indent, "uses", textOf(p.Uses, func(u useDescription) string {
+		return fmt.Sprintf("%s as %s (%s)", u.Module, u.Alias, u.Kind)
+	}))
+	t.rows(indent, "shapes", textOf(p.Shapes, shapeText))
+	t.rows(indent, "derives", textOf(p.Derives, deriveText))
+	internal := slices.DeleteFunc(slices.Clone(p.Rules), func(r ruleDescription) bool { return r.Exported })
+	t.rows(indent, "rules", textOf(internal, func(r ruleDescription) string { return r.Name + typeSuffix(r.Type) }))
+	t.rows(indent, "imports", textOf(p.Imports, func(i importDescription) string {
+		out := i.Rule + " from " + i.Target
+		if len(i.With) > 0 {
+			out += " with " + strings.Join(i.With, ", ")
+		}
+		return out
+	}))
+	types := map[string]*string{}
+	for _, r := range p.Rules {
+		types[r.Name] = r.Type
+	}
+	t.rows(indent, "exports", textOf(p.Exports, func(e exportDescription) string {
+		out := e.Rule + typeSuffix(types[e.Rule])
+		if len(e.Attachments) > 0 {
+			out += " attach " + strings.Join(e.Attachments, ", ")
+		}
+		return out
+	}))
+}
+
+// writeItemText prints doc, then the item's declaration as `sentrie fmt`
+// prints it.
+func writeItemText(w io.Writer, doc *itemDescription) error {
+	t := &textReport{}
+	pack := doc.Pack.Name
+	if doc.Pack.Version != nil {
+		pack += " " + *doc.Pack.Version
+	}
+	head := func(exported bool, at sourceLocation) {
+		t.line(0, "%s %s%s", doc.Kind, doc.FQN, exportedSuffix(exported))
+		t.rows(0, "pack", []string{pack})
+		t.rows(0, "location", []string{fmt.Sprintf("%s:%d:%d", at.File, at.Line, at.Column)})
+	}
+	switch item := doc.Item.(type) {
+	case namespaceDescription:
+		head(false, item.Location)
+		t.rows(0, "files", item.Files)
+		t.rows(0, "namespaces", doc.Children)
+		t.line(0, "")
+		t.members(0, item)
+	case policyDescription:
+		head(false, item.Location)
+		t.optionalRow(0, "title", item.Title)
+		t.optionalRow(0, "version", item.Version)
+		t.policy(0, item)
+	case ruleDescription:
+		head(item.Exported, item.Location)
+		t.optionalRow(0, "type", item.Type)
+		t.rows(0, "attachments", doc.Attachments)
+	case shapeDescription:
+		head(item.Exported, item.Location)
+		t.optionalRow(0, "alias of", item.AliasOf)
+		if item.shapeBody != nil {
+			t.optionalRow(0, "with", item.With)
+			fields := textOf(item.Fields, func(f fieldDescription) string {
+				out := optionalName(f.Name, f.Required) + ": " + f.Type
+				if f.DeclaredIn != nil {
+					out += " (from " + *f.DeclaredIn + ")"
 				}
 				return out
-			}))
-			rows(2, "uses", textOf(p.Uses, func(u useDescription) string {
-				return fmt.Sprintf("%s as %s (%s)", u.Module, u.Alias, u.Kind)
-			}))
-			rows(2, "shapes", textOf(p.Shapes, shapeText))
-			rows(2, "derives", textOf(p.Derives, deriveText))
-			internal := slices.DeleteFunc(slices.Clone(p.Rules), func(r ruleDescription) bool { return r.Exported })
-			rows(2, "rules", textOf(internal, func(r ruleDescription) string { return r.Name + typeSuffix(r.Type) }))
-			rows(2, "imports", textOf(p.Imports, func(i importDescription) string {
-				out := i.Rule + " from " + i.Target
-				if len(i.With) > 0 {
-					out += " with " + strings.Join(i.With, ", ")
-				}
-				return out
-			}))
-			types := map[string]*string{}
-			for _, r := range p.Rules {
-				types[r.Name] = r.Type
+			})
+			if item.Open {
+				fields = append(fields, "...")
 			}
-			rows(2, "exports", textOf(p.Exports, func(e exportDescription) string {
-				out := e.Rule + typeSuffix(types[e.Rule])
-				if len(e.Attachments) > 0 {
-					out += " attach " + strings.Join(e.Attachments, ", ")
-				}
-				return out
-			}))
+			t.rows(0, "fields", fields)
+		}
+	case deriveDescription:
+		head(item.Exported, item.Location)
+		t.rows(0, "parameters", textOf(item.Parameters, parameterText))
+		t.optionalRow(0, "returns", item.Returns)
+	default:
+		return fmt.Errorf("cannot print a %s as text", doc.Kind)
+	}
+	if doc.declaration != nil {
+		source, err := doc.declaration()
+		if err != nil {
+			return err
+		}
+		t.line(0, "")
+		for text := range strings.SplitSeq(source, "\n") {
+			t.line(0, "%s", text)
 		}
 	}
-	_, err := io.WriteString(w, b.String())
-	return err
+	return t.writeTo(w)
 }
 
 func textOf[T any](items []T, text func(T) string) []string {
@@ -177,10 +268,12 @@ func shapeText(s shapeDescription) string {
 }
 
 func deriveText(d deriveDescription) string {
-	params := textOf(d.Parameters, func(p parameterDescription) string {
-		return optionalName(p.Name, p.Required) + typeSuffix(p.Type)
-	})
+	params := textOf(d.Parameters, parameterText)
 	return "derive " + d.Name + "(" + strings.Join(params, ", ") + ")" + typeSuffix(d.Returns) + exportedSuffix(d.Exported)
+}
+
+func parameterText(p parameterDescription) string {
+	return optionalName(p.Name, p.Required) + typeSuffix(p.Type)
 }
 
 func factText(f factDescription) string {
