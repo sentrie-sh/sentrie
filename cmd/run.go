@@ -16,6 +16,7 @@ import (
 	"github.com/sentrie-sh/sentrie/constants"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/pack"
+	"github.com/sentrie-sh/sentrie/ports"
 	"github.com/sentrie-sh/sentrie/runfile"
 	"github.com/sentrie-sh/sentrie/runtime"
 	"github.com/sentrie-sh/sentrie/xerr"
@@ -81,26 +82,25 @@ func loadRunfile(flag string) (*runfile.Runfile, error) {
 	return runfile.Load(path)
 }
 
-// resolveGrant returns what the operator lets a pack that is about to be
-// evaluated use. It is never nil: with neither a runfile nor dev, it grants
-// nothing. dev wins over the runfile's lists, but the runfile must still load,
-// and its deterministic_js, which grants nothing, still applies.
-func resolveGrant(runFlag string, dev bool, stderr io.Writer) (*capabilities.Capabilities, error) {
+// resolveRunfile returns how to run a pack that is about to be evaluated. It is
+// never nil: with neither a runfile nor dev, it grants nothing. dev wins over
+// the runfile's lists, but the runfile must still load, and its ports and its
+// deterministic_js, which grants nothing, still apply.
+func resolveRunfile(runFlag string, dev bool, stderr io.Writer) (*runfile.Runfile, error) {
 	rf, err := loadRunfile(runFlag)
 	if err != nil {
 		return nil, err
 	}
-	grant := &capabilities.Capabilities{}
-	if rf != nil {
-		grant = rf.Capabilities
+	if rf == nil {
+		rf = &runfile.Runfile{Capabilities: &capabilities.Capabilities{}}
 	}
 	if dev {
-		grant.Unrestricted = true
+		rf.Capabilities.Unrestricted = true
 		if _, err := fmt.Fprintf(stderr, "warning: --%s lets the pack use everything it asks for; do not use it in production\n", devCapabilitiesFlagName); err != nil {
 			return nil, err
 		}
 	}
-	return grant, nil
+	return rf, nil
 }
 
 // newGrantedExecutor checks the validated index against grant, builds the
@@ -128,18 +128,38 @@ func newGrantedExecutor(ctx context.Context, stderr io.Writer, idx *index.Index,
 	return exec, nil
 }
 
-// checkDataSupplied fails when a data declaration has no default: nothing else
-// can supply a value yet, and exec and bench have no time to wait for one.
-// serve starts without it and reports it in /health/deep. validate does not
-// check it, since the pack itself is sound.
-func checkDataSupplied(idx *index.Index) error {
-	var errs []error
-	for _, d := range idx.AllData() {
-		if d.DefaultFile() == "" {
-			errs = append(errs, fmt.Errorf("data '%s' at %s has no value: it declares no default", d.FQN, d.Statement.Span()))
+// checkBinds fails when the runfile feeds data that the pack does not declare,
+// and warns about data that its port refreshes too rarely.
+func checkBinds(stderr io.Writer, idx *index.Index, rf *runfile.Runfile) error {
+	if err := ports.Check(rf, idx); err != nil {
+		return err
+	}
+	for _, warning := range ports.Warnings(rf, idx) {
+		if _, err := fmt.Fprintf(stderr, "warning: %s\n", warning); err != nil {
+			return err
 		}
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+// loadDataOnce fills exec's data for a command that evaluates and then exits:
+// it waits for every bind, and fails when a load fails or when a declaration has
+// neither a default nor a bind. Without the wait, a declaration with both would
+// answer from its default. serve loads in the background instead and starts
+// without a value. validate loads nothing, since the pack itself is sound.
+func loadDataOnce(ctx context.Context, exec runtime.Executor, rf *runfile.Runfile) error {
+	var errs []error
+	for _, d := range ports.Unfed(rf, exec.Index()) {
+		errs = append(errs, fmt.Errorf("data '%s' at %s has no value: it declares no default, and no bind in a runfile feeds it", d.FQN, d.Statement.Span()))
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	data, err := ports.New(rf, os.Getenv)
+	if err != nil {
+		return err
+	}
+	return data.LoadOnce(ctx, exec.Data())
 }
 
 // explainDenial says how to grant what err reports as not granted.

@@ -20,19 +20,20 @@ Holds the current value of every data declaration (#339). A delivery publishes a
 | [[runtime.executor]] | `CALLS` | [[runtime.data_store]] | Pins, and writes the versions read into the trace. |
 | [[runtime.data]] | `READS_FROM` | [[runtime.data_store]] | The pinned version of a declaration. |
 | [[runtime.eval_call]] | `READS_FROM` | [[runtime.data_store]] | The pin's memo key. |
+| [[ports]] | `CALLS` | [[runtime.data_store]] | `Fetch` for every load of a bind. |
 | [[api.health]] | `READS_FROM` | [[runtime.data_store]] | `Status`. |
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `(*DataStore).Deliver(ctx, DataDelivery{Bind, Version, At, Values}) -> error`
-  - **Behavior:** Checks each value, by FQN, against its declaration's type and publishes those that pass in one snapshot. A declaration whose value fails keeps its last version. The error names every failure. A value older (`At`) than the one its bind delivered before is dropped without an error; a time in the future counts as now, a delivery without a time is refused, and a cancelled one publishes nothing.
+- **Signature:** `(*DataStore).Deliver(ctx, DataDelivery{Bind, Version, At, Values, Unchanged}) -> error`
+  - **Behavior:** Checks each value, by FQN, against its declaration's type and publishes those that pass in one snapshot. A declaration whose value fails keeps its last version. The error names every failure. A value older (`At`) than the one its bind delivered before is dropped without an error; a time in the future counts as now, a delivery without a time is refused, and a cancelled one publishes nothing. `Unchanged` confirms the values the bind delivered as `Version`: only their time moves, so typed lets and memoized calls stay cached.
   - **Side Effects:** Replaces the current snapshot. Decisions already running keep theirs.
 
 - **Signature:** `(*DataStore).Status() -> []DataStatus`
   - **Behavior:** `Name`, `Bind`, `Version`, `Ready` and `Problem` per declaration, sorted by name.
 
 - **Signature:** `(*DataStore).Fetch(ctx, bind, names, load) -> error`
-  - **Behavior:** Runs `load` and delivers what it returns. One load per bind runs at a time: a call made during one waits for it and returns its result. A read of a named declaration that is not ready waits for the load, no longer than the evaluation deadline, and then uses the value or fails. It does not wait for a second attempt. A panic in `load` becomes its error. `ctx` must be the engine's, and the error's text must hold no secret, because it reaches clients.
+  - **Behavior:** Runs `load` and delivers what it returns. One load per bind runs at a time: a call made during one waits for it and returns its result. A read of a named declaration that is not ready waits for the load, no longer than the evaluation deadline, and then uses the value or fails. It does not wait for a second attempt. A panic in `load` becomes its error. `ctx` must be the engine's. The waiting rule's error says only that the load failed, because clients see it; the caller logs the reason.
 
 - **Signature:** `ErrDataNotReady`
   - **Behavior:** Fails the rule that reads a declaration with no value, or with one older than its `max_age`, when no fetch is running or the one it waited for failed. `ErrorStatus` maps it to 503.
@@ -46,4 +47,4 @@ Holds the current value of every data declaration (#339). A delivery publishes a
   - **A read that is not ready is an error, not `unknown`.** The language answers `x not in unknown`, `unknown != x` and `default true when unknown` with true, so a deny list that has not arrived would allow everyone. The failed rule reports `unknown`.
   - **The pin travels in the `context.Context`,** as does the set of reads. Code that evaluates policy under a fresh context would lose both.
   - **`max_age` counts from `DataDelivery.At`** and never applies to a bundled default.
-  - **Nothing in the engine calls `Deliver` or `Fetch` yet.** The ports and push layers of #339 do.
+  - **`dataSnapshot.seq` is the memo key,** so it may stay the same only while every value does.

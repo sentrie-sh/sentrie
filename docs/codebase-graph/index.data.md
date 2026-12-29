@@ -43,5 +43,5 @@ Indexes the namespace-level `data` declarations (#339) and resolves the `data <n
 - **Statefulness:** The declarations are immutable after indexing.
 - **Dependencies Risk:**
   - **The value is not checked against its type here.** That needs the runtime type checker and happens once per executor in [[runtime.data]].
-  - **A declaration without a default is valid.** The deployment supplies its value. `exec` and `bench` refuse to start without one ([[cmd]], `checkDataSupplied`); `serve` starts and reports it as not ready.
+  - **A declaration without a default is valid.** The deployment supplies its value. `exec` and `bench` refuse to start when it has no bind in the [[runfile]] either ([[cmd]], `loadDataOnce`); `serve` starts and reports it as not ready.
   - **`max_age` is parsed here and applied by [[runtime.data_store]]** to values that come from outside the pack. A bundled default never goes stale.

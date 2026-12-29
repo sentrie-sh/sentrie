@@ -70,8 +70,11 @@ func validateCmd(ctx context.Context, args []string) error {
 	if rf != nil {
 		grant = rf.Capabilities
 	}
-	_, err = validatePack(ctx, os.Stderr, input.PackLocation, grant, input.SkipEngineCheck)
-	return err
+	idx, err := validatePack(ctx, os.Stderr, input.PackLocation, grant, input.SkipEngineCheck)
+	if err != nil || rf == nil {
+		return err
+	}
+	return checkBinds(os.Stderr, idx, rf)
 }
 
 // rejectArguments fails when a command that works on the whole pack is given

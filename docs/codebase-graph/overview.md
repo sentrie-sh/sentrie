@@ -216,6 +216,7 @@ graph TD
 - [[loader]] - pack discovery and program loading
 - [[pack]] - pack manifest model and permissions
 - [[parser]] - Pratt and recursive-descent parser
+- [[ports]] - loads external data for binds
 - [[runfile]] - deployment runfile and operator settings
 - [[runtime]] - policy evaluation engine
 - [[runtime.js]] - embedded JavaScript subsystem
@@ -230,7 +231,7 @@ graph TD
 
 - [[infra.build_metadata]] - Go toolchain build info
 - [[infra.filesystem]] - host storage boundary
-- [[infra.network_sockets]] - inbound TCP listeners
+- [[infra.network_sockets]] - TCP listeners and outgoing data loads
 - [[infra.os_environment]] - process environment variables
 
 ### Class

@@ -117,19 +117,22 @@ func benchCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	rf, err := resolveRunfile(input.Run, input.DevCapabilities, os.Stderr)
 	if err != nil {
 		return err
 	}
-	if err := checkDataSupplied(idx); err != nil {
+	if err := checkBinds(os.Stderr, idx, rf); err != nil {
 		return err
 	}
 
-	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, sentrt.WithEvalTimeout(evalTimeout))
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, rf.Capabilities, sentrt.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
+	if err := loadDataOnce(ctx, exec, rf); err != nil {
+		return err
+	}
 
 	namespace, policy, rule, err := exec.Index().ResolveSegments(input.Target)
 	if err != nil {

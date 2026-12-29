@@ -284,6 +284,6 @@ func (s *CmdTestSuite) TestServeStartsWithoutAValueAndReportsNotReady() {
 	s.Require().NoError(resp.Body.Close())
 	s.Equal(http.StatusServiceUnavailable, resp.StatusCode)
 
-	s.Contains(sp.logs.String(), "warning: data 'com/ex/feed' is not ready: it has no value yet")
+	s.Contains(sp.logs.String(), "warning: data 'com/ex/feed' has no default and no bind")
 	s.NotContains(sp.logs.String(), "warning: data 'com/ex/roles'")
 }

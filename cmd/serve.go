@@ -13,6 +13,7 @@ import (
 	"github.com/sentrie-sh/sentrie/api"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
+	"github.com/sentrie-sh/sentrie/ports"
 	"github.com/sentrie-sh/sentrie/runtime"
 )
 
@@ -129,7 +130,14 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	rf, err := resolveRunfile(input.Run, input.DevCapabilities, os.Stderr)
+	if err != nil {
+		return err
+	}
+	if err := checkBinds(os.Stderr, idx, rf); err != nil {
+		return err
+	}
+	data, err := ports.New(rf, os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -137,16 +145,15 @@ func serveCmd(ctx context.Context, args []string) error {
 	// The API hands every request its deadline (the default, or Sentrie-Timeout
 	// within the ceiling), which replaces the executor's own: one deadline per
 	// request.
-	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, runtime.WithEvalTimeout(evalTimeout))
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, rf.Capabilities, runtime.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
-	for _, d := range exec.Data().Status() {
-		if !d.Ready {
-			fmt.Fprintf(os.Stderr, "warning: data '%s' is not ready: %s; every rule that reads it fails, and /health/deep reports 503\n", d.Name, d.Problem)
-		}
+	for _, d := range ports.Unfed(rf, idx) {
+		fmt.Fprintf(os.Stderr, "warning: data '%s' has no default and no bind; every rule that reads it fails, and /health/deep reports 503\n", d.FQN)
 	}
+	data.Start(ctx, exec.Data())
 
 	server := api.NewHTTPAPI(exec,
 		api.WithRequestTimeout(evalTimeout),
