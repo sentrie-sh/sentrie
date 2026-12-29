@@ -245,3 +245,31 @@ func (suite *IndexTestSuite) TestDataTypeMustExist() {
 	_, err := suite.indexData("namespace a\ndata x: list[Nope]\n")
 	suite.Require().ErrorContains(err, "shape 'Nope' not found")
 }
+
+// `data tot / n` reads the name `tot/n`, so when `tot` is a declaration the
+// error says how to divide it.
+func (suite *IndexTestSuite) TestDataDivisionHint() {
+	const hint = "to divide, write '(data tot) / ...'"
+	src := func(expr string) string {
+		return "namespace a\ndata tot: number\npolicy p {\n  let n = 2\n  rule r = " + expr + "\n  export decision of r\n}\n"
+	}
+	_, err := suite.indexData(src("data tot / n"))
+	suite.Require().ErrorContains(err, "data 'tot/n' not found")
+	suite.ErrorContains(err, hint)
+
+	_, err = suite.indexData(src("(data tot) / n"))
+	suite.Require().NoError(err)
+
+	_, err = suite.indexData(src("data nope / n"))
+	suite.Require().ErrorContains(err, "data 'nope/n' not found")
+	suite.NotContains(err.Error(), "to divide")
+}
+
+// A pipeline repeats its input for each `#`; the read is written once.
+func (suite *IndexTestSuite) TestDataReadRepeatedByAPipelineIsListedOnce() {
+	idx, err := suite.indexData("namespace a\ndata x\npolicy p {\n  let held = data x |> union([#], [#])\n  rule r = held\n  export decision of r\n}\n")
+	suite.Require().NoError(err)
+	reads, err := idx.DataReads(suite.ctx)
+	suite.Require().NoError(err)
+	suite.Len(reads, 1)
+}

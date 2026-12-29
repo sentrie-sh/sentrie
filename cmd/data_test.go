@@ -252,3 +252,13 @@ func (s *CmdTestSuite) TestExecCmdExamplePackRoles() {
 	s.Equal(false, s.execDecision(dir, rule, `{"role":"viewer","action":"write"}`))
 	s.Equal(false, s.execDecision(dir, rule, `{"role":"nobody","action":"read"}`))
 }
+
+func (s *CmdTestSuite) TestPackDescribeListsAPipedDataReadOnce() {
+	dir := s.writeDataPackDir(map[string]string{
+		"p.sentrie": "namespace a\ndata x\npolicy p {\n  let held = data x |> union([#], [#])\n  rule r = held\n  export decision of r\n}\n",
+	})
+	var doc struct{ Data []packDataDescription }
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "--format", "json")), &doc))
+	s.Require().Len(doc.Data, 1)
+	s.Len(doc.Data[0].ReadBy, 1)
+}

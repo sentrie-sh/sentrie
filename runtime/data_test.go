@@ -317,3 +317,41 @@ policy p {
 		s.Equal([]any{"app"}, s.dataDecision(exec, "acme/app", "p", rule, nil), rule)
 	}
 }
+
+// A function can reach another policy inside a list, through a decision import.
+// It still reads the data of the namespace it was written in,
+// whether or not the policy that runs it declares that name.
+func (s *RuntimeTestSuite) TestDataReadInAnImportedLambda() {
+	exec, err := s.buildDataExecutor(map[string]string{
+		"s.json": `{"k":"n1"}`,
+		"t.json": `{"k":"n2"}`,
+		"a.sentrie": `namespace n1
+data secret default "s.json"
+data roles default "s.json"
+policy a {
+  rule roleReader = { yield [(x) => { yield data roles }] }
+  rule secretReader = { yield [(x) => { yield data secret }] }
+  export decision of roleReader
+  export decision of secretReader
+}
+`,
+		"b.sentrie": `namespace n2
+data roles default "t.json"
+policy b {
+  rule q = import decision roleReader from n1/a
+  rule r = import decision secretReader from n1/a
+  rule sameName = { yield collect([1], q.value[0]) }
+  rule notDeclaredHere = { yield collect([1], r.value[0]) }
+  export decision of sameName
+  export decision of notDeclaredHere
+}
+`,
+	})
+	s.Require().NoError(err)
+	defer func() { _ = exec.Close() }()
+
+	want := []any{map[string]any{"k": "n1"}}
+	for _, rule := range []string{"sameName", "notDeclaredHere"} {
+		s.Equal(want, s.dataDecision(exec, "n2", "b", rule, nil), rule)
+	}
+}

@@ -97,7 +97,7 @@ func (s *LoaderTestSuite) TestLoadDataDefaults_Rejections() {
 		{name: "trailing content", file: "roles.json", files: map[string]string{"roles.json": `{"a": 1} {"b": 2}`}, wantErr: []string{"unexpected content"}},
 		{name: "empty file", file: "roles.json", files: map[string]string{"roles.json": ``}, wantErr: []string{"invalid JSON"}},
 		{name: "missing file", file: "missing.json"},
-		{name: "empty path", file: "", wantErr: []string{"escapes the pack root"}},
+		{name: "empty path", file: "", wantErr: []string{"not a regular file"}},
 		{name: "absolute path", file: "/etc/passwd", wantErr: []string{"relative to the pack root"}},
 		{name: "parent escape", file: "../outside.json", wantErr: []string{"escapes the pack root"}},
 		{name: "nested parent escape", file: "data/../../outside.json", wantErr: []string{"escapes the pack root"}},
@@ -169,4 +169,30 @@ func (s *LoaderTestSuite) TestDecodeDataJSON_MatchesFactBoxing() {
 		"n": 1.5, "s": "x", "l": []any{float64(1), map[string]any{"k": false}},
 	})
 	s.Equal(want.Any(), v.Any())
+}
+
+// The file opened is the cleaned path, the key its value is stored under, so
+// whether `x` exists does not depend on which declaration is read first.
+func (s *LoaderTestSuite) TestLoadDataDefaults_OpensTheCleanedPath() {
+	for name, source := range map[string]string{
+		"alone":            declare("roles", "x/../s.json"),
+		"before its plain": declare("roles", "x/../s.json") + `data other default "s.json"` + "\n",
+		"after its plain":  declare("other", "s.json") + `data roles default "x/../s.json"` + "\n",
+	} {
+		s.Run(name, func() {
+			p, err := s.loadData(s.writeDataPack(map[string]string{"a.sentrie": source, "s.json": `{"ok": true}`}))
+			s.Require().NoError(err)
+			s.Require().Len(p.DataValues, 1)
+			s.Equal(box.ValueDict, p.DataValues["s.json"].Kind())
+		})
+	}
+
+	outside := filepath.Join(s.T().TempDir(), "secret.json")
+	s.Require().NoError(os.WriteFile(outside, []byte(`{}`), 0o644))
+	dir := s.writeDataPack(map[string]string{"a.sentrie": declare("roles", "x/../link.json")})
+	if err := os.Symlink(outside, filepath.Join(dir, "link.json")); err != nil {
+		s.T().Skipf("symlinks unavailable: %v", err)
+	}
+	_, err := s.loadData(dir)
+	s.Require().ErrorContains(err, "escapes")
 }

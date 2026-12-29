@@ -194,3 +194,17 @@ policy p {
 `)
 	s.Require().NoError(err)
 }
+
+// A known break: the parser accepts a list without its commas, so `[data x]`,
+// once the two elements `data` and `x`, is now one read.
+func (s *ParserTestSuite) TestParseDataReadInACommalessList() {
+	list, ok := s.letValue("[data x]").(*ast.ListLiteral)
+	s.Require().True(ok)
+	s.Require().Len(list.Values, 1)
+	_, ok = list.Values[0].(*ast.DataExpression)
+	s.True(ok, "got %T", list.Values[0])
+
+	list, ok = s.letValue("[data, x]").(*ast.ListLiteral)
+	s.Require().True(ok)
+	s.Len(list.Values, 2)
+}
