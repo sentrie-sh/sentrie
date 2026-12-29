@@ -264,7 +264,7 @@ policy pol {
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "helper.ts"),
 		[]byte("declare const env: any;\nexport const read = () => `${env.SENTRIE_TEST_ASKED}/${env.SENTRIE_TEST_UNASKED}`;"), 0o600))
 
-	const warning = `asks for environment variable "SENTRIE_TEST_ASKED", which the runfile does not grant`
+	const warning = `asks for environment variable "SENTRIE_TEST_ASKED", which is not granted`
 	for _, c := range []struct {
 		name, want string
 		args       []string

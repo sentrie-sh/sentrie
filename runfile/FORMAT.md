@@ -9,7 +9,8 @@ policy pack. The packfile, `sentrie.pack.toml`, says what the pack contains; its
 
 - `sentrie exec`, `serve`, `bench` and `validate` read the file named by
   `--run <file>`, or by the `SENTRIE_RUN` environment variable when the flag is
-  absent. An empty value counts as absent.
+  absent. An empty `SENTRIE_RUN` counts as absent. An empty or repeated `--run` is an
+  error, as is a repeated `--dev-capabilities`.
 - There is one runfile and no merging.
 - A runfile is never picked up on its own, from the pack directory or anywhere
   else. A pack that ships one does not grant itself anything.
@@ -44,8 +45,8 @@ without a `[capabilities]` table, or without a runfile, nothing is granted at al
 
 These are errors, and the command refuses to start: an unknown table or key, one
 spelled with different case (`Builtins`), a key given twice, an empty name, and a
-module entry without the `@sentrie/` prefix. Syntax and type errors name the line and
-column.
+module entry without the `@sentrie/` prefix. Most syntax and type errors name the
+line and column.
 
 Names are not checked against the builtins and modules this build ships. A file
 written for a newer Sentrie still loads, and a name this build does not know grants

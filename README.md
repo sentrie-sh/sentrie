@@ -130,7 +130,7 @@ modules = ["@sentrie/hash"]
 sentrie serve --run sentrie.run.toml
 ```
 
-Without a runfile nothing is granted. A pack that uses anything outside the grant fails to load, and the error names the offending source span. While developing, `--dev-capabilities` grants everything. `exec` and `bench` take the same flags, and `validate` takes `--run`. See [`runfile/FORMAT.md`](runfile/FORMAT.md) for the file format.
+Without a runfile nothing is granted. A pack that uses anything outside the grant fails to load, and the error names the offending source span. While developing, `--dev-capabilities` grants everything. `exec` and `bench` take the same flags, and `validate` takes `--run`. The example pack has a [sample runfile](example_pack/sentrie.run.toml). See [`runfile/FORMAT.md`](runfile/FORMAT.md) for the file format.
 
 ## Learn More
 

@@ -77,6 +77,9 @@ func serveCmd(ctx context.Context, args []string) error {
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
+	if err := checkGrantFlags(args); err != nil {
+		return err
+	}
 
 	if err := validateMaxBodyBytes(input.MaxBodyBytes); err != nil {
 		return err

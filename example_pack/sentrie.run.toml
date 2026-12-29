@@ -1,0 +1,9 @@
+# What the operator lets this pack use. Sentrie never picks this file up from the
+# pack directory: name it with --run or SENTRIE_RUN.
+#
+#   sentrie validate --pack-location example_pack --run example_pack/sentrie.run.toml
+
+[capabilities]
+builtins = ["count", "reduce"]
+modules = ["@sentrie/hash", "@sentrie/js", "@sentrie/json", "@sentrie/time"]
+local_modules = true

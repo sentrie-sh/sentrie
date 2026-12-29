@@ -32,8 +32,14 @@ type Runfile struct {
 
 // Parse decodes and checks a runfile. An unknown or differently-cased table or
 // key is an error, as are empty names and malformed module entries. Syntax and
-// type errors name the line and column.
-func Parse(data []byte) (*Runfile, error) {
+// type errors name the line and column where the decoder knows them.
+func Parse(data []byte) (_ *Runfile, err error) {
+	// go-toml panics on some mistyped values, such as a date for a list.
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("a value has the wrong type: %v", r)
+		}
+	}()
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return nil, positioned(err)

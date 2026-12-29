@@ -24,7 +24,7 @@ Reads `sentrie.run.toml`, the operator's description of how a deployment runs a 
 - **Signature:** `Parse(data []byte) -> (*Runfile, error)` / `Load(path string) -> (*Runfile, error)`
   - **Behavior:** Decodes TOML and holds every table and key to its exact spelling. `Runfile.Capabilities` is never nil: without the table it is the zero grant, which grants nothing. An empty file is valid.
   - **Side Effects:** `Load` reads the file.
-  - **Exceptions:** Syntax and type errors with `line:column`; unknown tables and keys; the errors of `Capabilities.Validate`. `Load` names the path in every error.
+  - **Exceptions:** Syntax and type errors, with `line:column` where go-toml gives one; its panic on some mistyped values becomes an error; unknown tables and keys; the errors of `Capabilities.Validate`. `Load` names the path in every error.
 
 ## 4. Operational Context & Gotchas
 - **Statefulness:** None. A command reads the file once, at start.

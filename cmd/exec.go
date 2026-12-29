@@ -76,6 +76,9 @@ func execCmd(ctx context.Context, args []string) error {
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
+	if err := checkGrantFlags(args); err != nil {
+		return err
+	}
 
 	factFileMap := make(map[string]any)
 	// if the fact file is provided, load the facts from the file

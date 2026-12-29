@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/binaek/cling"
 	"github.com/sentrie-sh/sentrie/capabilities"
@@ -43,8 +44,32 @@ func devCapabilitiesFlag() cling.CmdFlag {
 		AsFlag()
 }
 
+// checkGrantFlags fails when --run or --dev-capabilities is repeated, or --run
+// is given without a value. cling silently keeps the first of a repeated flag,
+// and an empty --run, as from an unset variable in a script, would drop the
+// runfile the operator meant: either way the pack could run, or pass validate,
+// under a wider grant than the command line says. args are the action's: its
+// positionals, then every flag given as --name=value.
+func checkGrantFlags(args []string) error {
+	seen := map[string]bool{}
+	for _, arg := range args {
+		name, value, _ := strings.Cut(arg, "=")
+		if name != "--"+runFlagName && name != "--"+devCapabilitiesFlagName {
+			continue
+		}
+		if seen[name] {
+			return fmt.Errorf("%s is given more than once", name)
+		}
+		seen[name] = true
+		if name == "--"+runFlagName && value == "" {
+			return fmt.Errorf("%s needs a file; leave it out to use %s", name, constants.EnvRun)
+		}
+	}
+	return nil
+}
+
 // loadRunfile loads the runfile named by the --run flag, or by SENTRIE_RUN when
-// the flag is empty. It returns nil when neither names one.
+// the flag is absent. It returns nil when neither names one.
 func loadRunfile(flag string) (*runfile.Runfile, error) {
 	path := flag
 	if path == "" {
@@ -120,7 +145,7 @@ func printUngrantedEnvWarnings(w io.Writer, p *pack.PackFile, grant *capabilitie
 		if grant.AllowsEnv(name) {
 			continue
 		}
-		if _, err := fmt.Fprintf(w, "warning: the pack asks for environment variable %q, which the runfile does not grant; it reads as undefined\n", name); err != nil {
+		if _, err := fmt.Fprintf(w, "warning: the pack asks for environment variable %q, which is not granted; it reads as undefined\n", name); err != nil {
 			return err
 		}
 	}

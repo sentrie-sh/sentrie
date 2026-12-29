@@ -37,8 +37,9 @@ evaluating any rule: parse errors, unknown names, cycles and self-references,
 type and shape names, call targets and builtin calls, constraint arguments,
 and pack data. With a runfile, given by --run or $SENTRIE_RUN, it also checks
 that the pack uses only what [capabilities] in the runfile grants. It exits
-non-zero on the first failing check and prints nondeterminism warnings on stderr. It takes no arguments and
-no facts; use sentrie exec to evaluate a rule.
+non-zero on the first failing check and prints nondeterminism warnings on
+stderr. It takes no arguments and no facts; use sentrie exec to evaluate a
+rule.
 `
 
 type validateCmdArgs struct {
@@ -50,6 +51,9 @@ type validateCmdArgs struct {
 func validateCmd(ctx context.Context, args []string) error {
 	input := validateCmdArgs{}
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
+		return err
+	}
+	if err := checkGrantFlags(args); err != nil {
 		return err
 	}
 	// validate used to accept a rule target and facts and ignore both (#155).

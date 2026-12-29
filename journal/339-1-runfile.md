@@ -22,3 +22,13 @@
 - Decision: `bench` follows `exec`, since it evaluates.
 - A denial ends with a line saying how to grant it. Without that, the first run after upgrading only says "not granted".
 - Existing command tests that are not about the grant now run with `--dev-capabilities`.
+
+### 11:31 - Act on the first review
+- The review found no way to run without a grant, but three gaps around it. All three are fixed.
+- A rule that failed before it began evaluating, such as one whose `use` module throws at load, had no trace and so no development mark. The mark moves from `execRuleFrom` to where `ExecRule` and `ExecPolicy` report an output, and gives such a rule a root node.
+- cling keeps the first of a repeated flag, so a wrapper that appended a narrower `--run` ran with the wider one. A repeated `--run` or `--dev-capabilities` is now an error.
+- An empty `--run`, as from an unset variable, made `validate` skip the grant check without a word. It is now an error too. An empty `SENTRIE_RUN` still counts as absent.
+- go-toml panics on a date given for a list. `Parse` turns the panic into an error.
+- The example pack gets a sample runfile. #339 says it needs a grant.
+- Left out: a mark in the table output of `exec`. The table shows no trace, and stderr carries the warning.
+- Subagents: Sonnet for tests and CI, Opus for the review.

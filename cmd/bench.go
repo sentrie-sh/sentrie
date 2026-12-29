@@ -92,6 +92,9 @@ func benchCmd(ctx context.Context, args []string) error {
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
 		return err
 	}
+	if err := checkGrantFlags(args); err != nil {
+		return err
+	}
 
 	spec, err := parseBenchtime(input.Benchtime)
 	if err != nil {
