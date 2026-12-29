@@ -42,4 +42,4 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
   - **`null` means absent.** A missing value is a null, never a missing key. The one exception is a shape, which has either `alias_of` or `with`, `open` and `fields`.
   - **An FQN alone does not identify an item.** A policy's shape and rule may share one, so consumers key by kind and FQN.
   - **`constraints` lists only a field's own constraints.** Those on a union member or an element type appear only inside `type`.
-  - **`data` is one flat list of every declaration in the pack.** A policy's read names its declaration in `target`. A read is listed under the item it is written in, so a derive's read appears only in `read_by`. `TestPackDescribeSchemaFitsDeclaredData` holds the schema to that.
+  - **`data` is one flat list of every declaration in the pack.** A policy's read names its declaration in `target`. A read is listed under the item it is written in, so a derive's read appears only in `read_by`. `TestPackDescribeMatchesSchema` holds the document to the schema.

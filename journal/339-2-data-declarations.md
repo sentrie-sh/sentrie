@@ -25,3 +25,7 @@
 - A read now resolves where it is written. A lambda that reached another policy inside a list, through a decision import, resolved `data` in the importing policy's namespace, so one namespace's code read another's unexported data.
 - Correction of the first bullet above: the parser accepts a list or an argument list without its commas, so `[data x]` changes from two elements to one read. The grammar requires the comma, so this stays a documented break.
 - The default file is opened by its cleaned path, the key it is stored under. `data total / n` hints at the parentheses. A pipeline that repeats its input lists a read once.
+
+### 14:01 - Approved
+- Review round 2 approved the branch at `0f337ea`. Its one suggestion, a deleted test named in the graph, is fixed here.
+- `make test`, `make lint`, `make docs-graph` and the race run on the touched packages pass.
