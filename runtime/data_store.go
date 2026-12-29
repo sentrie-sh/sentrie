@@ -138,6 +138,9 @@ type DataDelivery struct {
 	At      time.Time            // when the source produced or confirmed it; max_age counts from here
 	Values  map[string]box.Value // by the declaration's FQN
 
+	// Fixed says that the values never go stale. At is then not needed.
+	Fixed bool
+
 	// Unchanged says that the bind's last delivery, with the same Version, is
 	// still what the source has. Values is then ignored: the values stay, and so
 	// does everything cached for them, and their max_age counts from At.
@@ -150,7 +153,9 @@ type DataDelivery struct {
 // bind delivered before is dropped without an error, so a slow fetch cannot
 // undo a newer one.
 func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
-	if d.At.IsZero() {
+	if d.Fixed {
+		d.At = time.Time{}
+	} else if d.At.IsZero() {
 		return fmt.Errorf("delivery from bind '%s' has no time", d.Bind)
 	}
 	if now := time.Now(); d.At.After(now) {
@@ -185,7 +190,7 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 			errs = append(errs, fmt.Errorf("bind '%s' delivers data '%s', which the pack does not declare", d.Bind, name))
 			continue
 		}
-		if cur := s.pin().versions[decl]; cur != nil && cur.bind == d.Bind && d.At.Before(cur.at) {
+		if cur := s.pin().versions[decl]; cur != nil && cur.bind == d.Bind && !d.Fixed && d.At.Before(cur.at) {
 			continue
 		}
 		value, err := s.exec.checkDataValue(ctx, decl, d.Values[name])
@@ -214,7 +219,7 @@ func shorten(text string) string {
 
 func newDataVersion(decl *index.Data, d DataDelivery, value box.Value) *dataVersion {
 	v := &dataVersion{bind: d.Bind, id: d.Version, value: value, at: d.At, typed: &sync.Map{}}
-	if decl.MaxAge > 0 && !d.At.IsZero() { // a default has no time
+	if decl.MaxAge > 0 && !d.At.IsZero() { // fixed values and defaults have no time
 		v.expires = d.At.Add(decl.MaxAge)
 	}
 	return v

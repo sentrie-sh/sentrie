@@ -91,8 +91,8 @@ every five minutes, and gives the JSON document to `data flags` of `acme/authz`.
 
 These are errors: a bind to a port that does not exist, a declaration in two binds, a
 name that the pack does not declare, a `path` with `//`, `.` or `..` in it, an `env` that
-cannot be a variable name, and a bind called `default`, which is what traces call a value
-from the pack.
+cannot be a variable name, and a bind called `default` or `data-file`, which is what
+traces call values that no bind delivers.
 
 ### How data is loaded
 
@@ -103,7 +103,8 @@ from the pack.
 - An `ETag` is sent back as `If-None-Match`, and a 304 confirms the value. Traces and
   `/health/deep` show the `ETag` as the version, or the SHA-256 of the document.
 - `max_age` in the pack counts from the start of the load that last delivered or
-  confirmed the value. A `refresh` that is not shorter than `max_age` is a warning.
+  confirmed the value. `serve` and `validate` warn about a `refresh` that is not shorter
+  than `max_age`.
 - One load per bind runs at a time. After a failure the next one starts after 1s, then
   2s, 4s and so on, but never later than `refresh` or five minutes.
 - Why a load failed is in the log. A decision's error says only that it failed, because
@@ -121,6 +122,10 @@ from the pack.
 - `exec` and `bench` load every bind once and wait before they evaluate. Data that does
   not load has its default, with a warning. Without a default, the command fails.
   A `bench` run that lasts longer than a `max_age` fails too, since it does not load again.
+- `--data-file <file>` on `exec` and `bench` supplies data from a JSON object whose keys
+  are full names of declarations. Its values win over defaults and binds and never go
+  stale. A bind loads only for data that the file leaves out, and not at all, token
+  included, when the file has all of it.
 - `validate` checks the tables against the pack. It loads nothing and reads no token.
 
 ## Without a runfile

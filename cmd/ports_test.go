@@ -59,16 +59,17 @@ func (s *CmdTestSuite) TestExecAndBenchUseTheLoadedData() {
 	dir := s.portsPack()
 	run := s.portsRunfile(s.portsOrigin(nil), "", "com/ex/feed", "com/ex/other")
 	var runErr error
+	var stderr string
 	out := s.captureStdout(func() {
-		s.captureStderr(func() {
+		stderr = s.captureStderr(func() {
 			runErr = runExecCLI(s.T().Context(), []string{"com/ex/pol/sum", "--pack-location", dir, "--output", "json", "--run", run})
 		})
 	})
 	s.Require().NoError(runErr)
+	s.NotContains(stderr, "goes stale", "exec loads once")
 	s.Contains(out, `"value": 30`, "the loaded value, not the default")
 
 	// --dev-capabilities keeps the ports of the runfile.
-	var stderr string
 	out = s.captureStdout(func() {
 		stderr = s.captureStderr(func() {
 			runErr = runBenchDevCLI(s.T().Context(), []string{"com/ex/pol/sum", "--pack-location", dir, "--run", run, "--benchtime", "1x"})
@@ -76,7 +77,7 @@ func (s *CmdTestSuite) TestExecAndBenchUseTheLoadedData() {
 	})
 	s.Require().NoError(runErr, stderr)
 	s.NotEmpty(benchLines(out))
-	s.Contains(stderr, "warning: data 'com/ex/feed' goes stale between two loads")
+	s.NotContains(stderr, "goes stale", "exec and bench load once")
 }
 
 func (s *CmdTestSuite) TestExecAndBenchFailWhenTheDataCannotBeLoaded() {
@@ -195,6 +196,8 @@ func (s *CmdTestSuite) TestServeAnswersFromTheDefaultUntilALoadSucceeds() {
 	sp := s.startServePack(s.portsPack(), "--run", s.portsRunfile(down.URL, "", "com/ex/feed"))
 	_, body := s.getFromServe(sp, "/health/deep")
 	s.Contains(string(body), `"com/ex/feed":{"status":"healthy"`)
+	// serve keeps loading, so it says when that is too seldom.
+	s.Contains(sp.logs.String(), "warning: data 'com/ex/feed' goes stale between two loads")
 }
 
 func (s *CmdTestSuite) TestServeRefusesBadBindsAndAMissingToken() {

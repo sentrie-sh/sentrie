@@ -18,6 +18,7 @@ import (
 	"github.com/binaek/cling"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
+	"github.com/sentrie-sh/sentrie/ports"
 	sentrt "github.com/sentrie-sh/sentrie/runtime"
 )
 
@@ -68,6 +69,7 @@ func addBenchCmd(cli *cling.CLI) {
 				AsFlag(),
 			).
 			WithFlag(evalTimeoutFlag()).
+			WithFlag(dataFileFlag()).
 			WithFlag(runFlag()).
 			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
@@ -79,6 +81,7 @@ type benchCmdArgs struct {
 	Target          string `cling-name:"target"`
 	Facts           string `cling-name:"facts"`
 	FactFile        string `cling-name:"fact-file"`
+	DataFile        string `cling-name:"data-file"`
 	Benchtime       string `cling-name:"benchtime"`
 	Count           int    `cling-name:"count"`
 	EvalTimeout     string `cling-name:"eval-timeout"`
@@ -121,7 +124,7 @@ func benchCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkBinds(os.Stderr, idx, rf); err != nil {
+	if err := ports.Check(rf, idx); err != nil {
 		return err
 	}
 
@@ -130,7 +133,7 @@ func benchCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
-	if err := loadDataOnce(ctx, os.Stderr, exec, rf); err != nil {
+	if err := loadDataOnce(ctx, os.Stderr, exec, rf, input.DataFile); err != nil {
 		return err
 	}
 

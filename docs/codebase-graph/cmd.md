@@ -47,6 +47,11 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **Side Effects:** Reads the file and `SENTRIE_RUN`; writes warnings to stderr.
   - **Exceptions:** A repeated flag or an empty `--run`; runfile errors; joined capability denials (`xerr.ErrNotGranted`), followed by a line saying how to grant them.
 
+- **Signature:** `--data-file <file>` on `exec` and `bench`
+  - **Behavior:** `applyDataFile` (`cmd/run.go`) delivers the values of a JSON object, keyed by the full names of declarations, as the bind `data-file`, versioned by the SHA-256 of the file. They win over defaults and binds and never go stale. `withoutData` then drops them from the binds, so a source whose data is all supplied is never contacted. Works without a runfile.
+  - **Side Effects:** Reads the file.
+  - **Exceptions:** An empty or repeated flag; not a JSON object; a name given twice; a name the pack does not declare; a value of the wrong type.
+
 - **Signature:** `--skip-engine-check` on `serve`, `exec`, `validate` and `bench` ([#157](https://github.com/sentrie-sh/sentrie/issues/157))
   - **Behavior:** After `LoadPack`, `checkEngine` (`cmd/engine.go`) compares the pack's `[engine] sentrie` constraint with the running binary's version, which `main` hands over with `SetEngineVersion`. Comparison is strict semver: a prerelease sorts before its release, so `0.0.5-rc1` does not satisfy `>=0.0.5` but does satisfy `>=0.0.4` (the constraint is copied with `IncludePrerelease` set, because Masterminds otherwise drops prereleases). A mismatch is an error naming the constraint and the binary version, under `validate` too. A dev or unversioned binary, one whose version is not semver, and one built from source (a Go pseudo-version, with or without a reachable tag, or a `+dirty` stamp) pass with a `warning:` line on stderr. A pack with no `[engine]` table passes silently. The flag skips the check.
   - **Side Effects:** Writes the warning to stderr.

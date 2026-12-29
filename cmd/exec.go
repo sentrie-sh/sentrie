@@ -16,6 +16,7 @@ import (
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
+	"github.com/sentrie-sh/sentrie/ports"
 	"github.com/sentrie-sh/sentrie/runtime"
 	"github.com/sentrie-sh/sentrie/trinary"
 )
@@ -53,6 +54,7 @@ func addExecCmd(cli *cling.CLI) {
 				AsFlag(),
 			).
 			WithFlag(evalTimeoutFlag()).
+			WithFlag(dataFileFlag()).
 			WithFlag(runFlag()).
 			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
@@ -64,6 +66,7 @@ type execCmdArgs struct {
 	Rule            string `cling-name:"rule"`
 	Facts           string `cling-name:"facts"`
 	FactFile        string `cling-name:"fact-file"`
+	DataFile        string `cling-name:"data-file"`
 	Output          string `cling-name:"output"`
 	EvalTimeout     string `cling-name:"eval-timeout"`
 	Run             string `cling-name:"run"`
@@ -138,7 +141,7 @@ func execCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkBinds(os.Stderr, idx, rf); err != nil {
+	if err := ports.Check(rf, idx); err != nil {
 		return err
 	}
 
@@ -147,7 +150,7 @@ func execCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
-	if err := loadDataOnce(ctx, os.Stderr, exec, rf); err != nil {
+	if err := loadDataOnce(ctx, os.Stderr, exec, rf, input.DataFile); err != nil {
 		return err
 	}
 
