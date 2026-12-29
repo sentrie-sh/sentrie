@@ -1,0 +1,198 @@
+// SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+// SPDX-License-Identifier: Apache-2.0
+
+package runfile
+
+import (
+	"time"
+)
+
+const (
+	okPort = "[port.p]\nadapter = \"https\"\nurl = \"https://config.internal\"\nrefresh = \"5m\"\n"
+	okBind = "[bind.b]\nport = \"p\"\npath = \"/teams\"\ndata = [\"a/x\"]\n"
+)
+
+func (s *RunfileTestSuite) TestParseReadsPortsAndBinds() {
+	r, err := Parse([]byte(`
+[port.full]
+adapter = "https"
+url = "https://config.internal:8443/api"
+refresh = "90s"
+timeout = "250ms"
+auth = { bearer = { env = "CONFIG_TOKEN" } }
+
+[port.bare]
+adapter = "https"
+url = "http://localhost:1"
+refresh = "1s"
+
+[bind.teams]
+port = "full"
+path = "/teams?full=1"
+data = ["a/x", "a/y"]
+`))
+	s.Require().NoError(err)
+	s.Equal(&Port{
+		Adapter: AdapterHTTPS, URL: "https://config.internal:8443/api",
+		Refresh: Duration(90 * time.Second), Timeout: Duration(250 * time.Millisecond),
+		Auth: &Auth{Bearer: &Secret{Env: "CONFIG_TOKEN"}},
+	}, r.Ports["full"])
+	s.Equal(Duration(DefaultTimeout), r.Ports["bare"].Timeout)
+	s.Equal(5*time.Second, DefaultTimeout)
+	s.Equal(Duration(time.Second), r.Ports["bare"].Refresh, "the minimum itself is allowed")
+	s.Nil(r.Ports["bare"].Auth)
+	s.Equal(&Bind{Port: "full", Path: "/teams?full=1", Data: []string{"a/x", "a/y"}}, r.Binds["teams"])
+	s.Equal("1m30s", r.Ports["full"].Refresh.String())
+}
+
+func (s *RunfileTestSuite) TestPortURLs() {
+	port := func(url string) string {
+		return "[port.p]\nadapter = \"https\"\nrefresh = \"5m\"\nurl = " + url + "\n"
+	}
+	for _, url := range []string{
+		"https://h", "https://h:1/base/", "HTTPS://h",
+		"http://localhost", "http://127.0.0.1:8080", "http://127.8.9.1", "http://[::1]:8080",
+	} {
+		_, err := Parse([]byte(port(`"` + url + `"`)))
+		s.NoError(err, url)
+	}
+	const (
+		full   = "[port.p]: url: must be a full address"
+		creds  = "[port.p]: url: must not contain a user name or password; use auth"
+		query  = "[port.p]: url: must not have a query or a fragment"
+		scheme = "[port.p]: url: must start with https://; http:// is allowed only for localhost"
+	)
+	for url, want := range map[string]string{
+		"":                               "[port.p]: url: is missing",
+		"config.internal":                full,
+		"/path":                          full,
+		"https://":                       full,
+		"https://:443":                   full,
+		"https:h":                        full,
+		"https://user:hunter2@h:port":    full,
+		"https://user:hunter2@h":         creds,
+		"https://hunter2@h":              creds,
+		"https://h?key=hunter2":          query,
+		"https://h?":                     query,
+		"https://h#f":                    query,
+		"http://config.internal":         scheme,
+		"http://localhost.example.com":   scheme,
+		"http://127.0.0.1.example.com":   scheme,
+		"http://10.0.0.1":                scheme,
+		"http://[::2]":                   scheme,
+		"ftp://localhost":                scheme,
+		"file://h/etc":                   scheme,
+		"http://user:hunter2@localhost/": creds,
+	} {
+		_, err := Parse([]byte(port(`"` + url + `"`)))
+		s.Require().ErrorContains(err, want, url)
+		s.NotContains(err.Error(), "hunter2", url)
+	}
+}
+
+func (s *RunfileTestSuite) TestPortAndBindErrors() {
+	port := func(lines string) string { return "[port.p]\n" + lines }
+	const head = "adapter = \"https\"\nurl = \"https://h\"\n"
+	bind := func(lines string) string { return okPort + "[bind.b]\n" + lines }
+	path := func(p string) string { return bind("port = \"p\"\ndata = [\"a/x\"]\npath = " + p) }
+	const (
+		auth     = `[port.p]: auth: write { bearer = { env = "NAME" } }, where NAME is`
+		slash    = `[bind.b]: path: must start with "/", such as "/flags"`
+		double   = `[bind.b]: path: must not contain "//"`
+		notAPort = `not a positive duration`
+	)
+	for _, c := range []struct{ name, src, want string }{
+		{"no adapter", port("url = \"https://h\"\nrefresh = \"5m\""), `[port.p]: adapter is missing; use "https"`},
+		{"other adapter", port("adapter = \"push\""), `[port.p]: adapter: "push" is not supported; use "https"`},
+		{"adapter in another case", port("adapter = \"HTTPS\""), `"HTTPS" is not supported`},
+		{"no url", port("adapter = \"https\""), "[port.p]: url: is missing"},
+		{"no refresh", port(head), "[port.p]: refresh is missing"},
+		{"short refresh", port(head + "refresh = \"999ms\""), "[port.p]: refresh: 999ms is shorter than the minimum of 1s"},
+		{"zero refresh", port(head + "refresh = \"0s\""), notAPort},
+		{"negative refresh", port(head + "refresh = \"-5m\""), notAPort},
+		{"refresh without a unit", port(head + "refresh = \"5\""), notAPort},
+		{"empty refresh", port(head + "refresh = \"\""), notAPort},
+		{"refresh is a number", port(head + "refresh = 300"), ""},
+		{"zero timeout", port(head + "refresh = \"5m\"\ntimeout = \"0s\""), notAPort},
+		{"negative timeout", port(head + "refresh = \"5m\"\ntimeout = \"-1s\""), notAPort},
+		{"timeout is a number", port(head + "refresh = \"5m\"\ntimeout = 5"), ""},
+		{"empty auth", port(head + "refresh = \"5m\"\nauth = {}"), auth},
+		{"empty bearer", port(head + "refresh = \"5m\"\nauth = { bearer = {} }"), auth},
+		{"blank variable", port(head + "refresh = \"5m\"\nauth = { bearer = { env = \" \" } }"), auth},
+		{"token for a name", port(head + "refresh = \"5m\"\nauth = { bearer = { env = \"sk-hunter2.x\" } }"), auth},
+		{"name starts with a digit", port(head + "refresh = \"5m\"\nauth = { bearer = { env = \"1TOKEN\" } }"), auth},
+		{"name with a space", port(head + "refresh = \"5m\"\nauth = { bearer = { env = \"hunter2 \" } }"), auth},
+		{"token in place of the table", port(head + "refresh = \"5m\"\nauth = { bearer = \"tok\" }"), ""},
+
+		{"reserved bind", okPort + "[bind.default]\nport = \"p\"", `[bind.default]: "default" is the name of values that come from the pack`},
+		{"no port", bind("path = \"/x\"\ndata = [\"a/x\"]"), "[bind.b]: port is missing"},
+		{"unknown port", bind("port = \"q\""), "[bind.b]: port: there is no [port.q]"},
+		{"no path", bind("port = \"p\"\ndata = [\"a/x\"]"), slash},
+		{"relative path", path(`"teams"`), slash},
+		{"two slashes", path(`"//other.host/x"`), double},
+		{"two slashes later", path(`"/a//b"`), double},
+		{"trailing two slashes", path(`"/a//"`), double},
+		{"two slashes before a query", path(`"/a//b?x=1"`), double},
+		{"empty bind name", okPort + "[bind.\"\"]\nport = \"p\"\npath = \"/x\"\ndata = [\"a/x\"]", `[bind.]: the name is empty`},
+		{"address for a path", path(`"https://other.host/x"`), slash},
+		{"fragment", path(`"/x#f"`), "[bind.b]: path: must not have a fragment"},
+		{"bad escape", path(`"/%zz"`), "[bind.b]: path: is not a valid path"},
+		{"dot", path(`"/a/./b"`), `[bind.b]: path: must not contain "."`},
+		{"dot dot", path(`"/a/../b"`), `must not contain ".."`},
+		{"trailing dot dot", path(`"/a/.."`), `must not contain ".."`},
+		{"encoded dots", path(`"/%2e%2e/b"`), `must not contain ".."`},
+		{"encoded dots, upper case", path(`"/a/%2E%2E"`), `must not contain ".."`},
+		{"half encoded dots", path(`"/.%2e/b"`), `must not contain ".."`},
+		{"encoded slash around dots", path(`"/a%2f..%2fb"`), `must not contain ".."`},
+		{"encoded dot", path(`"/%2e"`), `must not contain "."`},
+		{"no data", bind("port = \"p\"\npath = \"/x\""), "[bind.b]: data is missing"},
+		{"empty data", bind("port = \"p\"\npath = \"/x\"\ndata = []"), "[bind.b]: data is missing"},
+		{"data is a string", bind("port = \"p\"\npath = \"/x\"\ndata = \"a/x\""), ""},
+		{"twice in one bind", bind("port = \"p\"\npath = \"/x\"\ndata = [\"a/x\", \"a/x\"]"), `[bind.b]: data: "a/x" is already fed by [bind.b]`},
+		{"in two binds", okPort + okBind + "[bind.c]\nport = \"p\"\npath = \"/y\"\ndata = [\"a/y\", \"a/x\"]", `[bind.c]: data: "a/x" is already fed by [bind.b]; a declaration has one source`},
+
+		{"unknown port key", okPort + "retries = 3", `[port.p]: unknown key "retries"; allowed: adapter, auth, refresh, timeout, url`},
+		{"port key in another case", okPort + "Timeout = \"1s\"", `[port.p]: unknown key "Timeout"`},
+		{"url in another case", port("adapter = \"https\"\nURL = \"https://h\"\nrefresh = \"5m\""), `[port.p]: unknown key "URL"`},
+		{"unknown bind key", okPort + okBind + "Data = []", `[bind.b]: unknown key "Data"; allowed: data, path, port`},
+		{"unknown auth key", okPort + "auth = { basic = {}, bearer = { env = \"T\" } }", `[port.p.auth]: unknown key "basic"; allowed: bearer`},
+		{"auth key in another case", okPort + "auth = { Bearer = { env = \"T\" } }", `[port.p.auth]: unknown key "Bearer"`},
+		{"token in the file", okPort + "auth = { bearer = { token = \"s\" } }", `[port.p.auth.bearer]: unknown key "token"; allowed: env`},
+		{"env in another case", okPort + "auth = { bearer = { Env = \"T\" } }", `[port.p.auth.bearer]: unknown key "Env"`},
+		{"ports in another case", "[Port.p]\nadapter = \"https\"", `unknown table "Port"`},
+		{"binds plural", "[binds.b]\nport = \"p\"", `unknown table "binds"`},
+	} {
+		s.Run(c.name, func() {
+			r, err := Parse([]byte(c.src))
+			s.Require().Error(err)
+			s.Contains(err.Error(), c.want)
+			s.NotContains(err.Error(), "hunter2")
+			s.Nil(r)
+		})
+	}
+}
+
+func (s *RunfileTestSuite) TestURLOf() {
+	for _, c := range []struct{ base, path, want string }{
+		{"https://h", "/teams", "https://h/teams"},
+		{"https://h/", "/teams", "https://h/teams"},
+		{"https://h:1/api/v1", "/teams", "https://h:1/api/v1/teams"},
+		{"https://h/api/", "/teams/", "https://h/api/teams/"},
+		{"https://h/api", "/teams?a=1&b=x%20y&a=2", "https://h/api/teams?a=1&b=x%20y&a=2"},
+		{"https://h/api", "/a%2Fb/c%20d", "https://h/api/a%2Fb/c%20d"},
+		{"https://h/a%20b", "/x", "https://h/a%20b/x"},
+		{"https://h/api", "/%252e%252e", "https://h/api/%252e%252e"},
+		{"https://h/api", "/@other.host", "https://h/api/@other.host"},
+		{"https://h/api", "/x?next=//other", "https://h/api/x?next=//other"},
+	} {
+		r := &Runfile{Ports: map[string]*Port{"p": {URL: c.base}}}
+		u, err := r.URLOf(&Bind{Port: "p", Path: c.path})
+		s.Require().NoError(err, c.path)
+		s.Equal(c.want, u.String())
+	}
+	r := &Runfile{Ports: map[string]*Port{"p": {URL: "nope"}, "q": {URL: "https://h"}}}
+	_, err := r.URLOf(&Bind{Port: "p", Path: "/x"})
+	s.Error(err)
+	_, err = r.URLOf(&Bind{Port: "q", Path: "x"})
+	s.Error(err)
+}

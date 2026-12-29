@@ -28,11 +28,16 @@ type Runfile struct {
 	// Capabilities is the operator's grant. Parse never leaves it nil: without
 	// a `[capabilities]` table it grants nothing.
 	Capabilities *capabilities.Capabilities `toml:"capabilities"`
+
+	// Ports and Binds are the `[port.<name>]` and `[bind.<name>]` tables, by
+	// name. They say how data from outside the pack reaches its declarations.
+	Ports map[string]*Port `toml:"port"`
+	Binds map[string]*Bind `toml:"bind"`
 }
 
 // Parse decodes and checks a runfile. An unknown or differently-cased table or
-// key is an error, as are empty names and malformed module entries. Syntax and
-// type errors name the line and column where the decoder knows them.
+// key is an error, as are values the checks of a table reject. Syntax and type
+// errors name the line and column where the decoder knows them.
 func Parse(data []byte) (_ *Runfile, err error) {
 	// go-toml panics on some mistyped values, such as a date for a list.
 	defer func() {
@@ -50,19 +55,17 @@ func Parse(data []byte) (_ *Runfile, err error) {
 	}
 	// go-toml matches keys to struct fields case-insensitively, which is unsafe
 	// for an allow-list: `builtins` and `Builtins` would both be read.
-	if err := checkKeys(raw, reflect.TypeFor[Runfile](), "table"); err != nil {
+	if err := checkKeys(raw, reflect.TypeFor[Runfile](), ""); err != nil {
 		return nil, err
-	}
-	if table, ok := raw["capabilities"].(map[string]any); ok {
-		if err := checkKeys(table, reflect.TypeFor[capabilities.Capabilities](), "key"); err != nil {
-			return nil, fmt.Errorf("[capabilities]: %w", err)
-		}
 	}
 	if r.Capabilities == nil {
 		r.Capabilities = &capabilities.Capabilities{}
 	}
 	if err := r.Capabilities.Validate(); err != nil {
 		return nil, fmt.Errorf("[capabilities]: %w", err)
+	}
+	if err := r.checkPorts(); err != nil {
+		return nil, err
 	}
 	return r, nil
 }
@@ -80,19 +83,44 @@ func Load(path string) (*Runfile, error) {
 	return r, nil
 }
 
-// checkKeys fails on the first key of table, in sorted order, that is not
-// exactly the toml name of a field of t.
-func checkKeys(table map[string]any, t reflect.Type, what string) error {
-	var known []string
-	for i := range t.NumField() {
-		if name := t.Field(i).Tag.Get("toml"); name != "-" {
-			known = append(known, name)
+// checkKeys fails on the first key in value, in sorted order, that is not
+// exactly the toml name of a field of t, the type value was decoded into. Tables
+// with names of the operator's choosing are maps, whose keys are all fine. at is
+// the dotted path of the table, "" for the document.
+func checkKeys(value any, t reflect.Type, at string) error {
+	table, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	known := map[string]reflect.Type{}
+	if t.Kind() == reflect.Struct {
+		for i := range t.NumField() {
+			if name := t.Field(i).Tag.Get("toml"); name != "-" {
+				known[name] = t.Field(i).Type
+			}
 		}
 	}
-	slices.Sort(known)
 	for _, key := range slices.Sorted(maps.Keys(table)) {
-		if !slices.Contains(known, key) {
-			return fmt.Errorf("unknown %s %q; allowed: %s", what, key, strings.Join(known, ", "))
+		inner := known[key]
+		if t.Kind() == reflect.Map {
+			inner = t.Elem()
+		}
+		if inner == nil {
+			allowed := strings.Join(slices.Sorted(maps.Keys(known)), ", ")
+			if at == "" {
+				return fmt.Errorf("unknown table %q; allowed: %s", key, allowed)
+			}
+			return fmt.Errorf("[%s]: unknown key %q; allowed: %s", at, key, allowed)
+		}
+		path := key
+		if at != "" {
+			path = at + "." + key
+		}
+		if err := checkKeys(table[key], inner, path); err != nil {
+			return err
 		}
 	}
 	return nil
