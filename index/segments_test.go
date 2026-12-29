@@ -204,12 +204,11 @@ func (suite *IndexTestSuite) TestResolveSegmentsWithEmptySegments() {
 
 	suite.Run("path with multiple slashes", func() {
 		ns, policy, rule, err := suite.idx.ResolveSegments("com///example//auth")
-		_ = ns
-		_ = policy
-		_ = rule
 
-		suite.Error(err)
-		suite.True(errors.Is(err, xerr.NotFoundError{}))
+		suite.NoError(err)
+		suite.Equal("com/example", ns)
+		suite.Equal("auth", policy)
+		suite.Equal("", rule)
 	})
 }
 
@@ -236,14 +235,45 @@ func (suite *IndexTestSuite) TestResolveSegmentsWithNamespaceAndPolicyOnly() {
 }
 
 func (suite *IndexTestSuite) TestResolveSegmentsWithLongPath() {
-	// Test with a very long path that doesn't exist
-	ns, policy, rule, err := suite.idx.ResolveSegments("com/example/auth/allow/extra/segments")
+	// Segments after the rule are not ignored: the path names nothing.
+	for _, path := range []string{"com/example/auth/allow/extra", "com/example/auth/allow/extra/segments"} {
+		ns, policy, rule, err := suite.idx.ResolveSegments(path)
 
-	suite.NoError(err)
-	suite.Equal("com/example", ns)
-	suite.Equal("auth", policy)
-	suite.Equal("allow", rule)
-	// Extra segments are ignored
+		suite.ErrorIs(err, xerr.NotFoundError{})
+		suite.ErrorContains(err, "policy: "+path)
+		suite.Empty(ns + policy + rule)
+	}
+}
+
+// A namespace with the same path as a rule hides neither the rule nor what the
+// namespace holds, in either load order (#346).
+func (suite *IndexTestSuite) TestResolveSegmentsNamespaceAtARulePath() {
+	outer := [2]string{"1.sentrie", "namespace a\npolicy b {\n  rule c = true\n  export decision of c\n}\n"}
+	inner := [2]string{"2.sentrie", "namespace a/b/c\npolicy z {\n  rule r = false\n  export decision of r\n}\n"}
+	for name, files := range map[string][][2]string{"outer first": {outer, inner}, "inner first": {inner, outer}} {
+		suite.Run(name, func() {
+			idx := suite.indexSources(files...)
+			for path, want := range map[string][3]string{
+				"a/b":       {"a", "b", ""},
+				"a/b/c":     {"a", "b", "c"},
+				"a/b/c/z":   {"a/b/c", "z", ""},
+				"a/b/c/z/r": {"a/b/c", "z", "r"},
+			} {
+				ns, policy, rule, err := idx.ResolveSegments(path)
+				suite.NoError(err, path)
+				suite.Equal(want, [3]string{ns, policy, rule}, path)
+			}
+		})
+	}
+}
+
+// ResolveSegments has one answer only because no pack can hold both a namespace
+// and a policy named a/b.
+func (suite *IndexTestSuite) TestNamespaceAndPolicyWithTheSamePathConflict() {
+	policy := [2]string{"1.sentrie", "namespace a\npolicy b {\n  rule c = true\n  export decision of c\n}\n"}
+	namespace := [2]string{"2.sentrie", "namespace a/b\npolicy c {\n  rule r = true\n  export decision of r\n}\n"}
+	suite.ErrorContains(suite.buildSources(policy, namespace), "conflict")
+	suite.ErrorContains(suite.buildSources(namespace, policy), "conflict")
 }
 
 func (suite *IndexTestSuite) TestResolveSegmentsWithSingleCharacterSegments() {

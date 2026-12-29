@@ -5,6 +5,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,12 +28,17 @@ policy p {
 `
 
 func (s *APITestSuite) factPackAPI(src string) *HTTPAPI {
+	return s.packAPI(map[string]string{"policy.sentrie": src})
+}
+
+// packAPI serves a pack holding the given policy files.
+func (s *APITestSuite) packAPI(sources map[string]string) *HTTPAPI {
 	ctx := s.T().Context()
 	dir := s.T().TempDir()
 	files := map[string]string{
 		loader.PackFileName: "[schema]\nversion = 1\n\n[pack]\nname = \"fb-pack\"\nversion = \"0.0.1\"\n",
-		"policy.sentrie":    src,
 	}
+	maps.Copy(files, sources)
 	for name, content := range files {
 		s.Require().NoError(os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
 	}

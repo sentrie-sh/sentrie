@@ -7,3 +7,10 @@
 - Branched from `main` (02e1086) rather than stacked. It needs nothing from #337, and it changes what existing callers get for a path with extra segments, so it is reviewed on its own.
 - The design is the one in the issue: two readings by position, policy path first, then rule path. At most one can match, because the index rejects a namespace and a policy with the same path. That claim is to be pinned by a test first.
 - The website (`next`) already documents `/decision/{namespace}/{policy}[/{rule}]`, so no docs PR is needed.
+
+### 11:09 - Resolve by position
+- `ResolveSegments` tries `ResolvePolicy` for the policy reading, then for the rule reading. No index or language change.
+- The conflict check holds in both load orders, so the readings cannot both match. Pinned by `TestNamespaceAndPolicyWithTheSamePathConflict`.
+- Decision: a not-found policy error carries the whole path. With two readings there is no single policy to name, and for `ns/policy/rule/extra` naming `ns/policy` would be false, since it exists.
+- Only the two tests the issue named had to change. The new `index`, `exec` and HTTP tests fail against `main`'s `segments.go`.
+- The graph node said `runtime` calls the resolver. It is `api`; corrected.
