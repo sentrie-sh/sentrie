@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,6 +165,7 @@ func (s *CmdTestSuite) TestPackDescribeArguments() {
 		{[]string{"descrbe"}, `pack has no subcommand "descrbe"`},
 		{[]string{"describe", "a/b", "--pack-location", describeFixture}, `takes no arguments, got "a/b"`},
 		{[]string{"describe", "-f", "json"}, `unknown flag "-f"`},
+		{[]string{"describe", "--skip-engine-check=maybe"}, "failed to set flag 'skip-engine-check'"},
 		{[]string{"describe", "--pack-location", describeFixture, "--format", "xml"}, `unknown --format "xml"`},
 	} {
 		s.Run(strings.Join(tc.args, " "), func() {
@@ -325,6 +327,16 @@ func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
 		got = append(got, fmt.Sprintf("%s %s %s:%d", r.FQN, *r.Alias, r.Location.File, r.Location.Line))
 	}
 	s.Equal([]string{"a/b/c first b.sentrie:4", "a/b/c second b.sentrie:3", "a/z roles a.sentrie:3"}, got)
+}
+
+// A source path that cannot be made relative to the pack root is an error, not
+// a machine-local path in the document.
+func (s *CmdTestSuite) TestPackDescribeRejectsASourceOutsideThePackRoot() {
+	idx, err := validatePack(s.T().Context(), io.Discard, describeFixture, "", false)
+	s.Require().NoError(err)
+	idx.Pack.Location = "not/absolute"
+	_, err = describePack(idx)
+	s.ErrorContains(err, "is not under the pack root")
 }
 
 func (s *CmdTestSuite) TestCompareNullablePutsNullFirst() {

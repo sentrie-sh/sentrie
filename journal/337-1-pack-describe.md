@@ -71,3 +71,8 @@
 - The reviewer found one untrue sentence: a null `target` was said to identify an entry by name alone, which fails when an entry with an FQN has the same name. It now says the entry has that name and a null `fqn`. The reviewer asked for no further round after that.
 - Left for #339, since nothing emits the values yet: the text format printing a read's `target`, and whether an entry with an FQN is exported.
 - _Model: claude-opus-5-6, subagents: 1x opus (continued)_
+
+### 10:46 - Tests for the lines Codecov reported on #347
+- Codecov listed 9 uncovered lines (patch coverage 97%, informational only). Added tests for the 6 that carry behaviour: a flag value that does not parse is an error, a warning that cannot be written fails validation (permission and nondeterminism), a source path outside the pack root is an error, and `format.Expression` on its own. Each test was checked to fail when the behaviour is broken.
+- Left alone: the error returns after `SetPack`, `Close` and `describePack` in the command. No pack or flag reaches them today, and a test would need a seam added only for it.
+- _Model: claude-opus-5-6_
