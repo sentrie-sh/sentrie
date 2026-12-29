@@ -74,6 +74,21 @@ type execCmdArgs struct {
 	SkipEngineCheck bool   `cling-name:"skip-engine-check"`
 }
 
+// decodeFacts decodes the JSON object of facts that exec or bench was given.
+// source names it in the error of a number that is out of range.
+func decodeFacts(content []byte, source string) (map[string]any, error) {
+	var facts map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber() // keep integers beyond 2^53 exact (#166)
+	if err := decoder.Decode(&facts); err != nil {
+		return nil, err
+	}
+	if err := box.CheckJSONNumbers(facts); err != nil {
+		return nil, fmt.Errorf("%s: %w", source, err)
+	}
+	return facts, nil
+}
+
 func execCmd(ctx context.Context, args []string) error {
 	input := execCmdArgs{}
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
@@ -90,13 +105,8 @@ func execCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		decoder := json.NewDecoder(bytes.NewReader(content))
-		decoder.UseNumber() // keep integers beyond 2^53 exact (#166)
-		if err := decoder.Decode(&factFileMap); err != nil {
+		if factFileMap, err = decodeFacts(content, "fact file"); err != nil {
 			return err
-		}
-		if err := box.CheckJSONNumbers(factFileMap); err != nil {
-			return fmt.Errorf("fact file: %w", err)
 		}
 	}
 
@@ -154,14 +164,9 @@ func execCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	var factFlagMap map[string]any
-	decoder := json.NewDecoder(bytes.NewReader([]byte(input.Facts)))
-	decoder.UseNumber()
-	if err := decoder.Decode(&factFlagMap); err != nil {
+	factFlagMap, err := decodeFacts([]byte(input.Facts), "facts")
+	if err != nil {
 		return err
-	}
-	if err := box.CheckJSONNumbers(factFlagMap); err != nil {
-		return fmt.Errorf("facts: %w", err)
 	}
 
 	// --facts is merged over --fact-file: objects deeply, anything else,

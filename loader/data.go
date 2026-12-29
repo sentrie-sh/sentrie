@@ -114,20 +114,22 @@ func readDataFile(root *os.Root, file string) ([]byte, error) {
 }
 
 // DecodeDataJSON decodes one JSON document the way request facts are decoded
-// (encoding/json into Go values, then box.FromBoundaryAny), so data and facts
-// with the same JSON produce the same values. Number handling therefore follows
-// any change to fact decoding (#166 tracks exact large integers; when fact
-// decoding moves to json.Decoder.UseNumber this decoder must move with it).
+// (json.Decoder.UseNumber, box.CheckJSONNumbers, then box.FromBoundaryAny), so
+// data and facts with the same JSON are equal, integers beyond 2^53 included.
 // Unlike the fact decoder, trailing content after the document is an error: a
 // data file holds exactly one value.
 func DecodeDataJSON(content []byte) (box.Value, error) {
 	dec := json.NewDecoder(bytes.NewReader(content))
+	dec.UseNumber()
 	var raw any
 	if err := dec.Decode(&raw); err != nil {
 		return box.Undefined(), fmt.Errorf("invalid JSON: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return box.Undefined(), errors.New("invalid JSON: unexpected content after the top-level value")
+	}
+	if err := box.CheckJSONNumbers(raw); err != nil {
+		return box.Undefined(), err
 	}
 	return box.FromBoundaryAny(raw), nil
 }

@@ -168,9 +168,34 @@ func (s *LoaderTestSuite) TestDecodeDataJSON_MatchesFactBoxing() {
 	v, err := DecodeDataJSON([]byte(`{"n": 1.5, "s": "x", "l": [1, {"k": false}]}`))
 	s.Require().NoError(err)
 	want := box.FromBoundaryAny(map[string]any{
-		"n": 1.5, "s": "x", "l": []any{float64(1), map[string]any{"k": false}},
+		"n": 1.5, "s": "x", "l": []any{int64(1), map[string]any{"k": false}},
 	})
 	s.Equal(want.Any(), v.Any())
+}
+
+func (s *LoaderTestSuite) TestDecodeDataJSON_Numbers() {
+	for text, want := range map[string]any{
+		"9007199254740993":   int64(9007199254740993),
+		"-9007199254740993":  int64(-9007199254740993),
+		"[9007199254740993]": []any{int64(9007199254740993)},
+		`{"a": {"b": 2}}`:    map[string]any{"a": map[string]any{"b": int64(2)}},
+		"1.5":                1.5,
+		"2.5e-1":             0.25,
+		"1e400000":           nil,
+		`[1, {"a": -1e400}]`: nil,
+		"1 2":                nil,
+		"{} x":               nil,
+	} {
+		v, err := DecodeDataJSON([]byte(text))
+		if want == nil {
+			s.Error(err, text)
+			continue
+		}
+		s.Require().NoError(err, text)
+		s.Equal(want, v.Any(), text)
+	}
+	_, err := DecodeDataJSON([]byte(`{"a": 1e400}`))
+	s.ErrorContains(err, "number 1e400 is out of range")
 }
 
 // The file opened is the cleaned path, the key its value is stored under, so

@@ -139,6 +139,7 @@ func (s *CmdTestSuite) TestDataFileErrors() {
 		"trailing content":  {`{"com/ex/b": 1} {}`, []string{"invalid JSON"}},
 		"name twice":        {`{"com/ex/b": 1, "com/ex/b": 2}`, []string{"invalid JSON", "duplicate"}},
 		"name twice inside": {`{"com/ex/b": {"k": 1, "k": 2}}`, []string{"invalid JSON", "duplicate"}},
+		"number too large":  {`{"com/ex/b": 1e400}`, []string{"data 'com/ex/b': number 1e400 is out of range"}},
 	} {
 		path := s.writeJSON(c.content)
 		s.runBoth(dir, []string{"--data-file", path}, func(command, stdout, _ string, err error) {

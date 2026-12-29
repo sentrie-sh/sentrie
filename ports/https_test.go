@@ -223,7 +223,7 @@ func (s *PortsTestSuite) TestFailures() {
 		o := s.origin(gz([]byte(`[1]`)))
 		d, err := s.load(s.source(o.URL, ""))
 		s.Require().NoError(err)
-		s.Equal([]any{float64(1)}, d.Values["a/x"].Any())
+		s.Equal([]any{int64(1)}, d.Values["a/x"].Any())
 		s.Equal(digestOf(`[1]`), d.Version)
 	})
 	for name, token := range map[string]string{"refused": "secret-token", "token with a newline": "secret-token\n"} {

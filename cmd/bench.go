@@ -4,9 +4,7 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"runtime"
@@ -179,14 +177,14 @@ func loadBenchFacts(factFile, factsJSON string) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		var fromFile map[string]any
-		if err := json.NewDecoder(bytes.NewReader(content)).Decode(&fromFile); err != nil {
+		fromFile, err := decodeFacts(content, "fact file")
+		if err != nil {
 			return nil, err
 		}
 		facts = mergeFacts(facts, fromFile)
 	}
-	var fromFlag map[string]any
-	if err := json.NewDecoder(strings.NewReader(factsJSON)).Decode(&fromFlag); err != nil {
+	fromFlag, err := decodeFacts([]byte(factsJSON), "facts")
+	if err != nil {
 		return nil, fmt.Errorf("invalid --facts: %w", err)
 	}
 	// Merged as exec merges them: objects deeply, lists replaced (#147).
