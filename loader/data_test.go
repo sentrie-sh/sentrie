@@ -165,7 +165,7 @@ func (s *LoaderTestSuite) TestLoadDataDefaults_OversizedFileRejected() {
 }
 
 func (s *LoaderTestSuite) TestDecodeDataJSON_MatchesFactBoxing() {
-	v, err := decodeDataJSON([]byte(`{"n": 1.5, "s": "x", "l": [1, {"k": false}]}`))
+	v, err := DecodeDataJSON([]byte(`{"n": 1.5, "s": "x", "l": [1, {"k": false}]}`))
 	s.Require().NoError(err)
 	want := box.FromBoundaryAny(map[string]any{
 		"n": 1.5, "s": "x", "l": []any{float64(1), map[string]any{"k": false}},

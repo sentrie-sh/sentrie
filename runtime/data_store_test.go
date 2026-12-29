@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/builtins"
@@ -838,5 +840,139 @@ policy later {
 			s.Require().ErrorContains(err, "unresolvable fact: a")
 		}
 		s.Require().Equal(first, err.Error())
+	}
+}
+
+func unchanged(bind, version string, at time.Time) DataDelivery {
+	return DataDelivery{Bind: bind, Version: version, At: at, Unchanged: true}
+}
+
+// An unchanged delivery moves only the time max_age counts from: the value, the
+// typed let cache and memoized calls stay.
+func (s *RuntimeTestSuite) TestDataUnchangedDelivery() {
+	var calls atomic.Int32
+	s.onDataHook(func() { calls.Add(1) })
+	exec := s.storeExecutor(map[string]string{
+		"n.json": `0`,
+		"a.sentrie": `namespace a
+data x max_age "1h"
+data bundled default "n.json" max_age "1ns"
+derive read = () => { yield [test_data_hook(), data x] }
+policy p {
+  let names: list[string] = data x
+  rule typed = names
+  rule memo = read()!100000
+  rule bundled = data bundled
+  export decision of typed
+  export decision of memo
+  export decision of bundled
+}
+`,
+	})
+	s.bubble(func(ctx context.Context, r *require.Assertions) {
+		x := exec.index.Namespaces["a"].Data["x"]
+		version := func() *dataVersion { return exec.data.current.Load().versions[x] }
+		seq := func() uint64 { return exec.data.current.Load().seq }
+		get := func(rule string) (any, error) {
+			out, err := exec.ExecRule(ctx, "a", "p", rule, nil)
+			if err != nil {
+				return nil, err
+			}
+			return out.Decision.Value.Any(), nil
+		}
+
+		r.NoError(exec.data.Deliver(ctx, unchanged("feed", "v1", time.Now())))
+		r.False(exec.data.Status()[1].Ready, "there is nothing to confirm")
+
+		r.NoError(exec.data.Deliver(ctx, delivery("v1", time.Now(), map[string]any{"a/x": []any{"a"}})))
+		_, err := get("typed")
+		r.NoError(err)
+		_, err = get("memo")
+		r.NoError(err)
+		r.EqualValues(1, calls.Load())
+		first, firstSeq := version(), seq()
+		cachedTypes := 0
+		first.typed.Range(func(k, _ any) bool {
+			cachedTypes++
+			first.typed.Store(k, box.FromBoundaryAny([]any{"cached"}))
+			return true
+		})
+		r.Equal(1, cachedTypes)
+
+		// Past max_age, then confirmed.
+		time.Sleep(2 * time.Hour)
+		_, err = get("typed")
+		r.ErrorIs(err, ErrDataNotReady)
+		confirm := unchanged("feed", "v1", time.Now())
+		confirm.Values = map[string]box.Value{"a/x": box.FromBoundaryAny([]any{"ignored"})}
+		r.NoError(exec.data.Deliver(ctx, confirm))
+		r.Equal(firstSeq, seq())
+		r.Equal(confirm.At, version().at)
+
+		v, err := get("typed")
+		r.NoError(err)
+		r.Equal([]any{"cached"}, v, "the typed value of the version is kept")
+		v, err = get("memo")
+		r.NoError(err)
+		r.Equal([]any{box.Number(0).Any(), []any{"a"}}, v)
+		r.EqualValues(1, calls.Load(), "the memoized call is still cached")
+
+		time.Sleep(time.Hour)
+		_, err = get("typed")
+		r.NoError(err, "max_age counts from the confirmation")
+
+		// Nothing confirms another bind, another version, or an older time.
+		for name, d := range map[string]DataDelivery{
+			"other bind":    unchanged("other", "v1", time.Now()),
+			"other version": unchanged("feed", "v0", time.Now()),
+			"older":         unchanged("feed", "v1", confirm.At.Add(-time.Minute)),
+		} {
+			before := version()
+			r.NoError(exec.data.Deliver(ctx, d), name)
+			r.Same(before, version(), name)
+		}
+		time.Sleep(time.Nanosecond)
+		_, err = get("typed")
+		r.ErrorIs(err, ErrDataNotReady)
+		r.Error(exec.data.Deliver(ctx, unchanged("feed", "v1", time.Time{})))
+
+		// A default has no time, and confirming under its name would give it one.
+		v, err = get("bundled")
+		r.NoError(err)
+		r.EqualValues(0, v)
+
+		// New values end the life of memoized calls.
+		r.NoError(exec.data.Deliver(ctx, delivery("v2", time.Now(), map[string]any{"a/x": []any{"b"}})))
+		r.Equal(firstSeq+1, seq())
+		_, err = get("memo")
+		r.NoError(err)
+		r.EqualValues(2, calls.Load())
+	})
+}
+
+// A type error quotes the value, so it is cut before it reaches the log.
+func (s *RuntimeTestSuite) TestDataDeliverShortensATypeError() {
+	exec := s.storeExecutor(map[string]string{"a.sentrie": "namespace a\ndata x: number\n"})
+	send := func(value string) string {
+		err := exec.data.Deliver(s.T().Context(), delivery("v", time.Now(), map[string]any{"a/x": value}))
+		s.Require().Error(err)
+		return err.Error()
+	}
+	const head = "value of data 'a/x' from bind 'feed' does not match its declared type: "
+	short := send("seven")
+	s.Contains(short, "seven")
+	s.NotContains(short, "(cut)")
+
+	// The type error's own length around a value, to hit the limit exactly.
+	around := len(send("")) - len(head)
+	s.NotContains(send(strings.Repeat("v", 500-around)), "(cut)")
+	s.Contains(send(strings.Repeat("v", 501-around)), "(cut)")
+
+	for _, pad := range []string{"", "a", "ab", "abc"} { // the cut falls inside a rune
+		long := send(pad + strings.Repeat("\U0001F600", 4<<10))
+		s.True(utf8.ValidString(long))
+		s.True(strings.HasSuffix(long, "... (cut)"), long)
+		s.LessOrEqual(len(long), len(head)+500+len("... (cut)"))
+		s.Greater(len(long), len(head)+490)
 	}
 }

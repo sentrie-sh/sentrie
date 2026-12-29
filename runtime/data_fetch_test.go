@@ -23,6 +23,13 @@ func (s *RuntimeTestSuite) bubble(fn func(ctx context.Context, r *require.Assert
 	synctest.Test(s.T(), func(t *testing.T) { fn(t.Context(), require.New(t)) })
 }
 
+// requireLoadFailed: a decision's error says that the load failed but not why,
+// since API clients see it.
+func requireLoadFailed(r *require.Assertions, err error, why string) {
+	r.ErrorContains(err, ", and loading it failed; the log says why")
+	r.NotContains(err.Error(), why)
+}
+
 type loaded struct {
 	values map[string]any
 	err    error
@@ -168,12 +175,11 @@ func (s *RuntimeTestSuite) TestDataReadFailsWhenTheFetchBringsNoValue() {
 				r.Equal(http.StatusServiceUnavailable, ErrorStatus(got.err))
 				if tc.fetchErr == "" {
 					r.NoError(err)
-					r.NotContains(got.err.Error(), "fetching it failed")
+					r.NotContains(got.err.Error(), "loading it failed")
 					return
 				}
 				r.ErrorContains(err, tc.fetchErr)
-				r.ErrorContains(got.err, "fetching it failed: ")
-				r.ErrorContains(got.err, tc.fetchErr)
+				requireLoadFailed(r, got.err, tc.fetchErr)
 			})
 		})
 	}
@@ -251,7 +257,7 @@ func (s *RuntimeTestSuite) TestDataReadWaitsForOneFetchOnly() {
 		r.Error(first.end(loaded{err: errors.New("first failed")}))
 		got := <-read
 		r.ErrorIs(got.err, ErrDataNotReady)
-		r.ErrorContains(got.err, "fetching it failed: first failed")
+		requireLoadFailed(r, got.err, "first failed")
 		requireWaiting(r, second.done)
 		r.NoError(second.end(loaded{values: map[string]any{"a/x": 2}}))
 	})
@@ -280,7 +286,7 @@ func (s *RuntimeTestSuite) TestDataReadFailsThoughTheSourceKeepsRetrying() {
 		r.Equal(time.Second, time.Since(start), "one attempt, not the deadline")
 		r.ErrorIs(err, ErrDataNotReady)
 		r.NotErrorIs(err, context.DeadlineExceeded)
-		r.ErrorContains(err, "fetching it failed: source down")
+		requireLoadFailed(r, err, "source down")
 
 		stop()
 		<-stopped
@@ -573,7 +579,7 @@ func (s *RuntimeTestSuite) TestDataFetchThatPanicsFailsEveryoneWaiting() {
 		r.EqualError(<-joined, want)
 		got := <-read
 		r.ErrorIs(got.err, ErrDataNotReady)
-		r.ErrorContains(got.err, "fetching it failed: "+want)
+		requireLoadFailed(r, got.err, "load panicked")
 		r.EqualValues(1, leader.calls.Load())
 
 		next := startFetch(ctx, exec, "feed", "a/x")
@@ -608,7 +614,7 @@ func (s *RuntimeTestSuite) TestDataFetchCancelledByItsCallerFailsTheWaitingReads
 				r.ErrorIs(<-done, context.Canceled)
 				got := <-read
 				r.ErrorIs(got.err, ErrDataNotReady)
-				r.ErrorContains(got.err, "fetching it failed: context canceled")
+				requireLoadFailed(r, got.err, "context canceled")
 				r.False(exec.data.Status()[2].Ready, "nothing was published")
 			})
 		})
