@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/binaek/cling"
+	"github.com/sentrie-sh/sentrie/capabilities"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
 )
@@ -26,7 +27,7 @@ func addValidateCmd(cli *cling.CLI) {
 				WithDescription("Pack directory to load").
 				AsFlag(),
 			).
-			WithFlag(capabilitiesFlag()).
+			WithFlag(runFlag()).
 			WithFlag(skipEngineCheckFlag()),
 	)
 }
@@ -34,14 +35,15 @@ func addValidateCmd(cli *cling.CLI) {
 const validateLongDescription = `Loads the pack, indexes every policy and runs the static checks, without
 evaluating any rule: parse errors, unknown names, cycles and self-references,
 type and shape names, call targets and builtin calls, constraint arguments,
-pack data and the capabilities grant. It exits non-zero on the first failing
-check and prints nondeterminism warnings on stderr. It takes no arguments and
+and pack data. With a runfile, given by --run or $SENTRIE_RUN, it also checks
+that the pack uses only what [capabilities] in the runfile grants. It exits
+non-zero on the first failing check and prints nondeterminism warnings on stderr. It takes no arguments and
 no facts; use sentrie exec to evaluate a rule.
 `
 
 type validateCmdArgs struct {
 	PackLocation    string `cling-name:"pack-location"`
-	Capabilities    string `cling-name:"capabilities"`
+	Run             string `cling-name:"run"`
 	SkipEngineCheck bool   `cling-name:"skip-engine-check"`
 }
 
@@ -55,7 +57,16 @@ func validateCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	_, err := validatePack(ctx, os.Stderr, input.PackLocation, input.Capabilities, input.SkipEngineCheck)
+	// Without a runfile only the pack itself is checked, so its author needs none.
+	rf, err := loadRunfile(input.Run)
+	if err != nil {
+		return err
+	}
+	var grant *capabilities.Capabilities
+	if rf != nil {
+		grant = rf.Capabilities
+	}
+	_, err = validatePack(ctx, os.Stderr, input.PackLocation, grant, input.SkipEngineCheck)
 	return err
 }
 
@@ -80,9 +91,9 @@ func rejectArguments(command, does string, args []string) error {
 // validatePack loads the pack at location, indexes it and runs every static
 // check, without evaluating a rule. Warnings go to stderr. The executor is
 // built and closed only for the checks that run with it: the capabilities
-// grant and the declared types of the pack's data. An empty capabilitiesPath
-// grants everything and compiles no TypeScript.
-func validatePack(ctx context.Context, stderr io.Writer, location, capabilitiesPath string, skipEngineCheck bool) (*index.Index, error) {
+// grant and the declared types of the pack's data. A nil grant
+// checks no use of builtins or modules and compiles no TypeScript.
+func validatePack(ctx context.Context, stderr io.Writer, location string, grant *capabilities.Capabilities, skipEngineCheck bool) (*index.Index, error) {
 	pack, err := loader.LoadPack(ctx, location)
 	if err != nil {
 		return nil, err
@@ -115,7 +126,7 @@ func validatePack(ctx context.Context, stderr io.Writer, location, capabilitiesP
 		return nil, err
 	}
 
-	exec, err := newGrantedExecutor(ctx, idx, capabilitiesPath)
+	exec, err := newGrantedExecutor(ctx, stderr, idx, grant)
 	if err != nil {
 		return nil, err
 	}

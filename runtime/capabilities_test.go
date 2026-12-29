@@ -17,17 +17,11 @@ import (
 	"github.com/sentrie-sh/sentrie/xerr"
 )
 
-func (s *RuntimeTestSuite) mustGrant(src string) *capabilities.Capabilities {
-	c, err := capabilities.Parse([]byte(src))
-	s.Require().NoError(err)
-	return c
-}
-
 // The builtin gate runs at dispatch even when the static check was skipped.
 func (s *RuntimeTestSuite) TestGetTargetRefusesUngrantedBuiltin() {
 	ctx := s.T().Context()
 	p := newEvalTestPolicy()
-	exec := &executorImpl{capabilities: s.mustGrant(`{"version": 1, "builtins": ["count"]}`)}
+	exec := &executorImpl{capabilities: &capabilities.Capabilities{Builtins: []string{"count"}}}
 	ec := NewExecutionContext(p, exec)
 
 	call := ast.NewCallExpression(ast.NewIdentifier("now", stubRange()), nil, false, nil, stubRange())
@@ -56,13 +50,13 @@ policy pol {
 	idx := s.mustBuildDeriveIndex(ctx, deriveTestProgram{name: "caps.sentrie", src: src})
 	s.Require().NoError(idx.Validate(ctx))
 
-	denied, err := NewExecutor(idx, WithCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/hash"]}`)))
+	denied, err := NewExecutor(idx, WithCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/hash"}}))
 	s.Require().NoError(err)
 	_, err = denied.ExecRule(ctx, "com/ex", "pol", "ok", nil)
 	s.Require().Error(err)
 	s.True(errors.Is(err, xerr.ErrNotGranted))
 
-	granted, err := NewExecutor(idx, WithCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/uuid"]}`)))
+	granted, err := NewExecutor(idx, WithCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/uuid"}}))
 	s.Require().NoError(err)
 	out, err := granted.ExecRule(ctx, "com/ex", "pol", "ok", nil)
 	s.Require().NoError(err)
@@ -90,7 +84,7 @@ policy pol {
 	s.Require().NoError(idx.AddProgram(ctx, prog))
 	s.Require().NoError(idx.Validate(ctx))
 
-	grant := s.mustGrant(`{"version": 1, "modules": [], "local_modules": true}`)
+	grant := &capabilities.Capabilities{Modules: []string{}, LocalModules: true}
 	s.Require().NoError(idx.CheckCapabilities(ctx, grant), "the index cannot see require() in TypeScript")
 
 	exec, err := NewExecutor(idx, WithCapabilities(grant))
@@ -126,7 +120,7 @@ policy pol {
   export decision of ok
 }
 `,
-	}, WithCapabilities(s.mustGrant(`{"version": 1, "deterministic_js": true}`)))
+	}, WithCapabilities(&capabilities.Capabilities{Unrestricted: true, Deterministic: true}))
 	out, err := exec.ExecRule(s.T().Context(), "com/ex", "pol", "ok", nil)
 	s.Require().NoError(err)
 	s.Equal(trinary.True, out.Decision.State)

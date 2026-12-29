@@ -430,6 +430,14 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 	if err != nil && decision == nil {
 		decision = DecisionOf(box.Trinary(trinary.Unknown))
 	}
+	if ruleNode != nil && e.capabilities != nil && e.capabilities.Unrestricted {
+		// A decision made under --dev-capabilities must not pass for one made
+		// under a real grant (#339).
+		if ruleNode.Meta == nil {
+			ruleNode.Meta = map[string]any{}
+		}
+		ruleNode.Meta["dev_capabilities"] = true
+	}
 	return &ExecutorOutput{
 		PolicyName:  policy,
 		Namespace:   namespace,

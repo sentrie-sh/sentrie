@@ -18,7 +18,7 @@ func TestErrCapability(t *testing.T) {
 	if !errors.Is(err, ErrIndex) {
 		t.Fatal("expected ErrIndex")
 	}
-	if !strings.HasPrefix(err.Error(), `p.sentrie:`) || !strings.HasSuffix(err.Error(), `builtin "now" is not granted: not granted by the capabilities file`) {
+	if !strings.HasPrefix(err.Error(), `p.sentrie:`) || !strings.HasSuffix(err.Error(), `builtin "now" is not granted: not granted by the runfile`) {
 		t.Fatal(err.Error())
 	}
 }

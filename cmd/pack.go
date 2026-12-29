@@ -78,7 +78,8 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 		return fmt.Errorf("unknown --format %q: use json", input.Format)
 	}
 
-	idx, err := validatePack(ctx, os.Stderr, input.PackLocation, "", input.SkipEngineCheck)
+	// Describing a pack evaluates nothing, so it needs no grant (#339).
+	idx, err := validatePack(ctx, os.Stderr, input.PackLocation, nil, input.SkipEngineCheck)
 	if err != nil {
 		return err
 	}

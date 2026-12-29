@@ -17,7 +17,7 @@ func (ar *AliasRuntime) SetupStdLib(ctx context.Context, pack *pack.PackFile) er
 	if err := ar.setupEnvStdLib(ctx, pack); err != nil {
 		return err
 	}
-	if ar.Reg != nil && ar.Reg.grant.DeterministicJS() {
+	if ar.grant().DeterministicJS() {
 		if err := installDeterministicShims(ar.VM); err != nil {
 			return err
 		}

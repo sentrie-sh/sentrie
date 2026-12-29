@@ -1,0 +1,134 @@
+# Runfile format
+
+A runfile, `sentrie.run.toml`, is a TOML document that says how a deployment runs a
+policy pack. The packfile, `sentrie.pack.toml`, says what the pack contains; its
+`[permissions]` table is the pack's **request**. The runfile is the operator's
+**grant**.
+
+## Which file is read
+
+- `sentrie exec`, `serve`, `bench` and `validate` read the file named by
+  `--run <file>`, or by the `SENTRIE_RUN` environment variable when the flag is
+  absent. An empty value counts as absent.
+- There is one runfile and no merging.
+- A runfile is never picked up on its own, from the pack directory or anywhere
+  else. A pack that ships one does not grant itself anything.
+
+## Example
+
+```toml
+[capabilities]
+builtins = ["all", "any", "count", "filter", "merge"]
+modules = ["@sentrie/hash", "@sentrie/jwt", "@sentrie/net"]
+local_modules = false
+env = ["TENANT"]
+deterministic_js = true
+```
+
+This pack may call five builtins, load three builtin modules and read one
+environment variable, and it may not load any TypeScript or JavaScript files of its
+own. JavaScript sees a pinned clock and a seeded random source.
+
+## `[capabilities]`
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `builtins` | array of strings | Builtins the pack may call, by name (`"count"`, `"now"`). |
+| `modules` | array of strings | Builtin modules the pack may load, by full specifier (`"@sentrie/hash"`). |
+| `local_modules` | boolean | Whether the pack may load its own TypeScript or JavaScript files. |
+| `env` | array of strings | Environment variables pack code may read. A variable must also be in the pack's `[permissions] env` list. |
+| `deterministic_js` | boolean | Whether `Date` and `Math.random` in every JavaScript runtime are replaced by deterministic shims (below). |
+
+**What is not written is not granted.** A missing key grants nothing of its kind, and
+without a `[capabilities]` table, or without a runfile, nothing is granted at all.
+
+These are errors, and the command refuses to start: an unknown table or key, one
+spelled with different case (`Builtins`), a key given twice, an empty name, and a
+module entry without the `@sentrie/` prefix. Syntax and type errors name the line and
+column.
+
+Names are not checked against the builtins and modules this build ships. A file
+written for a newer Sentrie still loads, and a name this build does not know grants
+nothing.
+
+## Without a runfile
+
+- `exec`, `serve` and `bench` grant nothing, so a pack that calls a builtin or loads a
+  module does not load.
+- `--dev-capabilities`, on the same three commands, grants everything. It is for
+  development: it prints a warning, and the trace of every decision made under it
+  carries `"dev_capabilities": true` in its root `meta`. It wins over the lists in a
+  runfile, but `deterministic_js` still applies. Pack code still reads only the
+  variables that the pack asks for.
+- `validate` checks the pack alone. With a runfile it also checks the grant.
+- `pack describe` never reads a runfile, since it evaluates nothing.
+
+## What is checked, and when
+
+After the pack is parsed, indexed and validated, and before it is executed or
+served, every use is checked against the grant. Each denial is reported with its
+source span, and the command fails:
+
+```
+policy.sentrie:4:21-26: builtin "count": not granted by the runfile
+```
+
+A `use` that is not granted is reported the same way, at the `use` statement,
+as `module "@sentrie/hash"` or `local module "./helper"`.
+
+- **Builtins:** every call to a native builtin, in rules, policy `let`s, fact
+  defaults, export attachments and derive bodies. A name shadowed by a `let`, a
+  lambda parameter or a derive is not a builtin call.
+- **Builtin modules:** every `use ... from @sentrie/<name>` statement.
+- **Local modules:** every `use ... from "./path"` and `use ... from @local/...`
+  statement, when `local_modules` is not `true`.
+- **`require()` in TypeScript:** every module a `use` loads is compiled, and each
+  static `require("...")` (every `import` compiles to one) in pack-local code is
+  checked against `modules` and `local_modules`, following pack-local requires
+  transitively. So `serve` refuses to start instead of failing the first request
+  that reaches the module.
+
+- **Environment variables:** a variable the pack asks for and the runfile does not
+  grant is a warning, not an error. Pack code reads it as `undefined`.
+
+The runtime enforces the same grant again:
+
+- Builtin dispatch refuses a builtin that is not granted.
+- Module resolution refuses a module that is not granted, including a dynamic
+  `require(expr)` that the load-time scan cannot see.
+
+Runtime denials wrap the same `not granted by the runfile` error.
+
+## Nondeterministic sources
+
+`sentrie validate` prints a warning for every nondeterministic source a pack uses,
+whether or not a runfile is given. These sources are the `now` and
+`now_ms` builtins, `@sentrie/time.now`, `@sentrie/uuid.v4`, `v6` and `v7`, and
+`@sentrie/js.random`. To forbid them, leave them out of `builtins` and `modules`, and leave
+`local_modules` off: a pack's own TypeScript can call `Date.now()` and
+`Math.random()` directly.
+
+## Deterministic JavaScript
+
+With `deterministic_js = true`, every JavaScript runtime gets these replacements
+before any module code runs:
+
+- `Date.now()`, `new Date()` and `Date()` return the execution's start time in
+  milliseconds, the same instant `@sentrie/time.now` reports in seconds. Every
+  other form, such as `new Date(0)`, `Date.parse` and `Date.UTC`, behaves as
+  usual, and `class X extends Date` keeps working. Pack code cannot recover the
+  real `Date` by replacing `Function.prototype.bind`, `apply` or other shared
+  intrinsics: the shim captures what it needs before any pack code runs.
+- `Math.random()` draws from a pseudo-random stream seeded from the execution
+  start time (to the nanosecond, so a replay must carry nanosecond precision)
+  and the module function being called.
+
+Each module call is therefore reproducible from its execution start time. The
+stream restarts on every call, so two calls to the same function in one
+execution see the same sequence. Module top-level code runs once, when the
+module first loads, before any execution: there the clock reads `0`.
+
+Only `Date` and `Math.random` are covered. `@sentrie/uuid.v4`, `v6` and `v7`
+still return fresh values on every call; to forbid them, leave `@sentrie/uuid`
+out of `modules`. `sentrie validate` warns about every nondeterministic source
+whether or not the shims are on.

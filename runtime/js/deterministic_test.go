@@ -13,15 +13,9 @@ import (
 )
 
 func (s *JSTestSuite) deterministicRuntime(on bool) *AliasRuntime {
-	src := `{"version": 1}`
-	if on {
-		src = `{"version": 1, "deterministic_js": true}`
-	}
-	grant, err := capabilities.Parse([]byte(src))
-	s.Require().NoError(err)
 	reg := NewRegistry(s.T().TempDir())
 	reg.RegisterTSBuiltin("js", string(BuiltinJSTS))
-	reg.SetCapabilities(grant)
+	reg.SetCapabilities(&capabilities.Capabilities{Unrestricted: true, Deterministic: on})
 	ar := NewAliasRuntime(reg, reg.PackRoot)
 	s.Require().NoError(ar.SetupStdLib(s.T().Context(), nil))
 	return ar

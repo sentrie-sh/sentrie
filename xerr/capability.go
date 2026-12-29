@@ -11,9 +11,9 @@ import (
 )
 
 // ErrNotGranted is the sentinel for a builtin or module the operator's
-// capabilities file does not grant. Static (index-time) and runtime denials
+// runfile does not grant. Static (index-time) and runtime denials
 // both wrap it.
-var ErrNotGranted = errors.New("not granted by the capabilities file")
+var ErrNotGranted = errors.New("not granted by the runfile")
 
 // CapabilityError is a span-anchored, index-time capability denial. It wraps
 // both ErrNotGranted and ErrIndex.

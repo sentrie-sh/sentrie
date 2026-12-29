@@ -46,7 +46,7 @@ func (s *CmdTestSuite) execKeywordFields(dir, rule, facts string) (map[string]an
 	s.T().Helper()
 	var runErr error
 	out := s.captureStdout(func() {
-		runErr = runExecCLI(s.T().Context(), []string{"com/kw/pol/" + rule, "--pack-location", dir, "--facts", facts, "--output", "json"})
+		runErr = runExecDevCLI(s.T().Context(), []string{"com/kw/pol/" + rule, "--pack-location", dir, "--facts", facts, "--output", "json"})
 	})
 	if runErr != nil {
 		return nil, runErr

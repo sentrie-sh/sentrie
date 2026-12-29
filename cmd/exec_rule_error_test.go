@@ -16,7 +16,7 @@ func (s *CmdTestSuite) TestExecPolicyPrintsEveryRuleAndFailsOnARuleError() {
 	dir := s.writeTestPack(lambdaOutputCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/lam/pol", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/lam/pol", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(err)
 	s.Equal("1 of 3 rules failed", err.Error())
@@ -48,7 +48,7 @@ func (s *CmdTestSuite) TestExecPolicyTableShowsRuleErrors() {
 	dir := s.writeTestPack(lambdaOutputCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/lam/pol", "--pack-location", dir})
+		err = runExecDevCLI(s.T().Context(), []string{"com/lam/pol", "--pack-location", dir})
 	})
 	s.Require().Error(err)
 	s.Contains(out, "Errors:")
@@ -69,7 +69,7 @@ policy pol {
 `)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/ex/pol", "--pack-location", dir})
+		err = runExecDevCLI(s.T().Context(), []string{"com/ex/pol", "--pack-location", dir})
 	})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "required fact not found: user")
@@ -97,7 +97,7 @@ func (s *CmdTestSuite) TestExecPolicyAllRulesFailing() {
 	dir := s.writeTestPack(ruleErrorCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/ex/allbad", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/ex/allbad", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(err)
 	s.Equal("2 of 2 rules failed", err.Error())
@@ -119,7 +119,7 @@ func (s *CmdTestSuite) TestExecNamedRuleFailureIsAPlainError() {
 	dir := s.writeTestPack(ruleErrorCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/ex/pol/bad", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/ex/pol/bad", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "divide by zero")
@@ -161,7 +161,7 @@ policy pol {
 `)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/att/pol", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/att/pol", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(err)
 	s.Equal("1 of 2 rules failed", err.Error())

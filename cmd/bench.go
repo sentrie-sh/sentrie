@@ -68,7 +68,8 @@ func addBenchCmd(cli *cling.CLI) {
 				AsFlag(),
 			).
 			WithFlag(evalTimeoutFlag()).
-			WithFlag(capabilitiesFlag()).
+			WithFlag(runFlag()).
+			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
 	)
 }
@@ -81,7 +82,8 @@ type benchCmdArgs struct {
 	Benchtime       string `cling-name:"benchtime"`
 	Count           int    `cling-name:"count"`
 	EvalTimeout     string `cling-name:"eval-timeout"`
-	Capabilities    string `cling-name:"capabilities"`
+	Run             string `cling-name:"run"`
+	DevCapabilities bool   `cling-name:"dev-capabilities"`
 	SkipEngineCheck bool   `cling-name:"skip-engine-check"`
 }
 
@@ -112,7 +114,11 @@ func benchCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	exec, err := newGrantedExecutor(ctx, idx, input.Capabilities, sentrt.WithEvalTimeout(evalTimeout))
+	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	if err != nil {
+		return err
+	}
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, sentrt.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}

@@ -59,10 +59,10 @@ func (s *CmdTestSuite) TestPackPermissionWarningsAtCLI() {
 			return runValidateCLI(s.T().Context(), []string{"--pack-location", dir})
 		}},
 		{"exec", permissionsWarnPolicy, func(dir string) error {
-			return runExecCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir})
+			return runExecDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir})
 		}},
 		{"bench", permissionsWarnPolicy, func(dir string) error {
-			return runBenchCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
+			return runBenchDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
 		}},
 		{"serve", "this is not a policy {{{", func(dir string) error {
 			return runServeCLI(s.T().Context(), []string{"--pack-location", dir})

@@ -45,7 +45,8 @@ func addServeCmd(cli *cling.CLI) {
 			).
 			WithFlag(evalTimeoutFlag()).
 			WithFlag(evalMaxTimeoutFlag()).
-			WithFlag(capabilitiesFlag()).
+			WithFlag(runFlag()).
+			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
 	)
 }
@@ -57,7 +58,8 @@ type serveCmdArgs struct {
 	MaxBodyBytes    int      `cling-name:"http-max-body-bytes"`
 	EvalTimeout     string   `cling-name:"eval-timeout"`
 	EvalMaxTimeout  string   `cling-name:"eval-max-timeout"`
-	Capabilities    string   `cling-name:"capabilities"`
+	Run             string   `cling-name:"run"`
+	DevCapabilities bool     `cling-name:"dev-capabilities"`
 	SkipEngineCheck bool     `cling-name:"skip-engine-check"`
 }
 
@@ -124,10 +126,15 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
+	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	if err != nil {
+		return err
+	}
+
 	// The API hands every request its deadline (the default, or Sentrie-Timeout
 	// within the ceiling), which replaces the executor's own: one deadline per
 	// request.
-	exec, err := newGrantedExecutor(ctx, idx, input.Capabilities, runtime.WithEvalTimeout(evalTimeout))
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, runtime.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}

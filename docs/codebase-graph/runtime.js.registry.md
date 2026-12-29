@@ -43,7 +43,7 @@ Owns module identity and compilation for the whole engine. It resolves `use` ref
 - **Signature:** `SetCapabilities(grant *capabilities.Capabilities)` (in `capabilities.go`)
   - **Behavior:** Installs the operator's grant. After resolution and before a spec is created, `PrepareUse` and `LoadRequire` call `checkGrant`: a builtin key the grant does not list, or any non-builtin (pack-local) key when local modules are not granted, fails. `LoadRequire` serves every `require()`, so TypeScript is held to the same grant as `use`. A nil grant allows everything.
   - **Side Effects:** Sets the grant. Like the `Register*` calls, it is unsynchronised and must happen during executor construction.
-  - **Exceptions:** `module %q: not granted by the capabilities file` / `local module %q: ...`, wrapping `xerr.ErrNotGranted`.
+  - **Exceptions:** `module %q: not granted by the runfile` / `local module %q: ...`, wrapping `xerr.ErrNotGranted`.
 
 - **Signature:** `CheckUseRequires(localFrom, libFrom, fileDir) -> error` (in `capabilities.go`)
   - **Behavior:** With a grant installed: `PrepareUse` (which checks the module itself), then for pack-local code a scan of `TranspiledCode` for static `require("...")` (esbuild emits every import that way), resolving each through `LoadRequire` (so `checkGrant` applies) and recursing into pack-local requires. A regex scan: it may over-match a `require("...")` inside a string literal, which fails closed, and it cannot see dynamic `require(expr)`, which the runtime gate still refuses.
