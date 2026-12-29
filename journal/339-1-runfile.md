@@ -32,3 +32,7 @@
 - The example pack gets a sample runfile. #339 says it needs a grant.
 - Left out: a mark in the table output of `exec`. The table shows no trace, and stderr carries the warning.
 - Subagents: Sonnet for tests and CI, Opus for the review.
+
+### 11:38 - Reviewed and ready to push
+- The second review approved the branch with no findings left. Tests cover the fixes, and the full local gate passes.
+- Next: rebase onto `main` once #347 has merged. Layer 2, data declarations, waits for the rest of the pack describe stack.
