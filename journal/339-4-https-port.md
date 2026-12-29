@@ -34,3 +34,12 @@
 ### 15:09 - Ports approved
 - The review approved everything except the open question about defaults, which is the user's.
 - `make test`, `make lint`, `make docs-graph` and the race runs pass, `ports` and `runfile` included. All 57 deliberate breaks were caught by a test.
+
+### 15:12 - A default is the fallback
+- Decided by the user: when a source is down at startup, rules answer from the default. `serve` already did.
+- `exec` and `bench` failed in that case, which contradicts it. They now wait for the load and then use the default, with a warning. They still fail when some data has no value.
+- A default does not replace a loaded value that is past its `max_age`: the issue calls it the value until a bind delivers one.
+
+### 15:14 - Fallback approved
+- The review approved it, and its suggestions are in: the warning names each declaration on its default, and the error names what has no value. The full gate passes.
+- Raised by the user: `exec` cannot receive a push. Proposed, not decided: `exec` and `bench` treat a push bind as one that did not load, and a `--data-file` flag, like `--fact-file`, supplies data by its full name.

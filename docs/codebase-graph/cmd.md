@@ -22,7 +22,7 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
 | `cmd` | `CALLS` | [[cmd.pack_describe]] | `pack describe` hands it the validated index and prints the document it returns. |
 | `cmd` | `READS_FROM` | [[runtime.js.registry]] | `validate` passes `js.IsNondeterministicExport` to the index's warning pass. |
 | `cmd` | `CALLS` | [[runfile]] | `exec`, `serve`, `bench` and `validate` load the runfile named by `--run` or `SENTRIE_RUN`. |
-| `cmd` | `CALLS` | [[ports]] | `exec` and `bench` load every bind once, `serve` keeps loading; all of them and `validate` check the binds. |
+| `cmd` | `CALLS` | [[ports]] | `exec` and `bench` load every bind once and fall back to defaults, `serve` keeps loading; all of them and `validate` check the binds. |
 | `cmd` | `CALLS` | [[capabilities]] | `newGrantedExecutor` runs `index.CheckCapabilities` and passes `runtime.WithCapabilities` to the executor. |
 | `cmd` | `DEPENDS_ON` | [[constants]] | `EnvRun` names the runfile variable. |
 | `cmd` | `CALLS` | [[runtime.executor]] | `NewExecutor`, then `ExecPolicy` / `ExecRule`; `bench` calls them in a timed loop. |

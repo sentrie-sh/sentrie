@@ -137,7 +137,7 @@ func (s *RuntimeTestSuite) TestDataExecPolicyPinsOnceForAllRules() {
 		s.Equal("[0 1]", fmt.Sprint(out.Decision.Value.Any()), out.RuleName)
 		list := s.tracedDataOf(out)
 		s.Require().Len(list, 1)
-		s.Equal(defaultBind, list[0].Bind, out.RuleName)
+		s.Equal(DefaultBind, list[0].Bind, out.RuleName)
 	}
 	// The deliveries happened; the next decision sees the last one.
 	s.Equal(rules+1, next)

@@ -451,7 +451,7 @@ policy p {
 				case "a/x":
 					r.Equal("v1", read.Version, out.RuleName)
 				case "a/z":
-					r.Equal(defaultBind, read.Bind, out.RuleName)
+					r.Equal(DefaultBind, read.Bind, out.RuleName)
 				}
 			}
 		}

@@ -114,10 +114,12 @@ from the pack.
 - `serve` starts at once and loads in the background. A rule that reads data with no
   value, or with one older than its `max_age`, waits for the load that is running. If
   that load fails, or none is running, the rule fails.
-- A declaration that has both a `default` and a bind answers from the default until a
-  load has succeeded, and `serve` does not wait. Leave the default out if the pack
-  must not decide without the real data.
-- `exec` and `bench` load every bind once before they evaluate, and fail if one fails.
+- A `default` is the fallback of a declaration that has a bind: it is the value until a
+  load has succeeded, and `serve` does not wait. `/health/deep` then stays healthy and
+  shows the bind `default`. A default does not replace a loaded value that is older than
+  its `max_age`. Leave the default out if the pack must not decide without the real data.
+- `exec` and `bench` load every bind once and wait before they evaluate. Data that does
+  not load has its default, with a warning. Without a default, the command fails.
   A `bench` run that lasts longer than a `max_age` fails too, since it does not load again.
 - `validate` checks the tables against the pack. It loads nothing and reads no token.
 

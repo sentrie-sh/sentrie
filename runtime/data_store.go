@@ -27,8 +27,8 @@ import (
 // everyone. The failed rule reports `unknown`.
 var ErrDataNotReady = errors.New("data is not ready")
 
-// defaultBind is the bind name of a value that came from the pack.
-const defaultBind = "default"
+// DefaultBind is the DataStatus.Bind of a value that came from the pack.
+const DefaultBind = "default"
 
 // DataStore holds the current value of every data declaration of one executor.
 // A delivery replaces the snapshot and never changes one, so a decision that

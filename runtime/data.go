@@ -35,7 +35,7 @@ func (s *DataStore) loadDefaults(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("default %q of data '%s' does not match its declared type: %w", file, d.FQN, err)
 		}
-		loaded[d] = newDataVersion(d, DataDelivery{Bind: defaultBind, Version: pack.DataDigests[file]}, v)
+		loaded[d] = newDataVersion(d, DataDelivery{Bind: DefaultBind, Version: pack.DataDigests[file]}, v)
 	}
 	s.publish(loaded, true)
 	return nil

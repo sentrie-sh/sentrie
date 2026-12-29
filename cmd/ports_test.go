@@ -4,12 +4,15 @@
 package cmd
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 )
@@ -205,5 +208,225 @@ func (s *CmdTestSuite) TestServeRefusesBadBindsAndAMissingToken() {
 			err = Execute(s.T().Context(), Setup(s.T().Context(), "test"), []string{"sentrie", "serve", "--pack-location", dir, "--run", run})
 		})
 		s.ErrorContains(err, want)
+	}
+}
+
+// runLoading runs exec and then bench over a pack with the runfile, and hands
+// each one's output to check.
+func (s *CmdTestSuite) runLoading(dir, run string, check func(command, stdout, stderr string, err error)) {
+	for _, command := range []string{"exec", "bench"} {
+		args := []string{"com/ex/pol/v", "--pack-location", dir, "--run", run}
+		var err error
+		var stdout, stderr string
+		stdout = s.captureStdout(func() {
+			stderr = s.captureStderr(func() {
+				if command == "exec" {
+					err = runExecCLI(s.T().Context(), append(args, "--output", "json"))
+				} else {
+					err = runBenchCLI(s.T().Context(), append(args, "--benchtime", "1x"))
+				}
+			})
+		})
+		check(command, stdout, stderr, err)
+	}
+}
+
+// valuePack declares the given data and answers with all of them in a list.
+func (s *CmdTestSuite) valuePack(decls, list string) string {
+	return s.writeDataPackDir(map[string]string{
+		"one.json":  "1",
+		"two.json":  "2",
+		"p.sentrie": "namespace com/ex\n" + decls + "\npolicy pol {\n  rule v = " + list + "\n  export decision of v\n}\n",
+	})
+}
+
+// answers serves the status and body of each path.
+func (s *CmdTestSuite) answers(byPath map[string]struct {
+	status int
+	body   string
+}) string {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a := byPath[r.URL.Path]
+		w.WriteHeader(a.status)
+		_, _ = io.WriteString(w, a.body)
+	}))
+	s.T().Cleanup(server.Close)
+	return server.URL
+}
+
+type answer = struct {
+	status int
+	body   string
+}
+
+const fellBack = "has its default value"
+
+// warned returns the lines of stderr that report a failed load, and the names
+// of the data reported as having its default value.
+func warned(stderr string) (failed, defaulted []string) {
+	for line := range strings.Lines(stderr) {
+		line = strings.TrimSuffix(line, "\n")
+		if rest, ok := strings.CutPrefix(line, "warning: loading [bind."); ok {
+			bind, _, _ := strings.Cut(rest, "]")
+			failed = append(failed, bind)
+		}
+		if name, ok := strings.CutSuffix(line, "' "+fellBack); ok {
+			defaulted = append(defaulted, strings.TrimPrefix(name, "warning: data 'com/ex/"))
+		}
+	}
+	return failed, defaulted
+}
+
+// A default is the fallback of data that has a bind: exec and bench go on with
+// it, and say so, when the load fails.
+func (s *CmdTestSuite) TestExecAndBenchFallBackToDefaults() {
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	for name, url := range map[string]string{
+		"source down": gone.URL,
+		"500":         s.answers(map[string]answer{"/0": {500, ""}}),
+		"wrong type":  s.answers(map[string]answer{"/0": {200, `"ten"`}}),
+	} {
+		run := s.portsRunfile(url, "", "com/ex/a")
+		s.Run(name, func() {
+			s.runLoading(s.valuePack(`data a: number default "one.json"`, "[data a]"), run, func(command, stdout, stderr string, err error) {
+				s.Require().NoError(err, command)
+				failed, defaulted := warned(stderr)
+				s.Equal([]string{"b0"}, failed, command)
+				s.Equal([]string{"a"}, defaulted, command)
+				if command == "exec" {
+					s.JSONEq(`[1]`, s.decisionValue(stdout))
+				}
+			})
+			s.runLoading(s.valuePack(`data a: number`, "[data a]"), run, func(command, stdout, stderr string, err error) {
+				s.ErrorContains(err, "loading [bind.b0]: ", command)
+				s.ErrorContains(err, "data 'com/ex/a' cannot be read: it has no value yet", command)
+				s.NotContains(stderr, "warning: loading", command)
+				s.NotContains(stderr, fellBack, command)
+				s.NotContains(stdout, "decision", command)
+			})
+		})
+	}
+}
+
+func (s *CmdTestSuite) TestExecAndBenchFallBackPerDeclaration() {
+	url := s.answers(map[string]answer{"/0": {200, "10"}, "/1": {500, ""}, "/2": {500, ""}, "/3": {200, `"x"`}})
+	runfile := func(binds map[string]string) string {
+		text := fmt.Sprintf("[port.p]\nadapter = \"https\"\nurl = %q\nrefresh = \"1h\"\n", url)
+		for path, data := range binds {
+			text += fmt.Sprintf("[bind.b%s]\nport = \"p\"\npath = \"/%s\"\ndata = [%s]\n", path, path, data)
+		}
+		file := filepath.Join(s.T().TempDir(), "sentrie.run.toml")
+		s.Require().NoError(os.WriteFile(file, []byte(text), 0o600))
+		return file
+	}
+	// unbound has a default and no bind, so it is never reported.
+	const both = "data a: number default \"one.json\"\ndata b: number default \"two.json\"\ndata unbound default \"one.json\""
+	for name, c := range map[string]struct {
+		decls     string
+		binds     map[string]string
+		want      string   // exec's value; "" when the command fails
+		failed    []string // the binds that fail
+		defaulted []string // reported as having the default
+		unready   []string // reported as unreadable
+	}{
+		"a source that works wins over the default": {
+			decls: both, binds: map[string]string{"0": `"com/ex/a", "com/ex/b"`}, want: `[10, 10]`,
+		},
+		"one bind fails and one loads": {
+			decls: both, binds: map[string]string{"0": `"com/ex/a"`, "1": `"com/ex/b"`}, want: `[10, 2]`,
+			failed: []string{"b1"}, defaulted: []string{"b"},
+		},
+		"both fail": {
+			decls: both, binds: map[string]string{"1": `"com/ex/a"`, "2": `"com/ex/b"`}, want: `[1, 2]`,
+			failed: []string{"b1", "b2"}, defaulted: []string{"a", "b"},
+		},
+		"both fail and one has no default": {
+			decls:  "data a: number default \"one.json\"\ndata b: number",
+			binds:  map[string]string{"1": `"com/ex/a"`, "2": `"com/ex/b"`},
+			failed: []string{"b1", "b2"}, unready: []string{"b"},
+		},
+		"both fail and neither has a default": {
+			decls:  "data a: number\ndata b: number",
+			binds:  map[string]string{"1": `"com/ex/a"`, "2": `"com/ex/b"`},
+			failed: []string{"b1", "b2"}, unready: []string{"a", "b"},
+		},
+		"one declaration of a dataset rejects it and has a default": {
+			decls: "data a: number default \"one.json\"\ndata b default \"two.json\"",
+			binds: map[string]string{"3": `"com/ex/a", "com/ex/b"`}, want: `[1, "x"]`,
+			failed: []string{"b3"}, defaulted: []string{"a"},
+		},
+		"one declaration of a dataset rejects it and has none": {
+			decls:  "data a: number\ndata b default \"two.json\"",
+			binds:  map[string]string{"3": `"com/ex/a", "com/ex/b"`},
+			failed: []string{"b3"}, unready: []string{"a"},
+		},
+	} {
+		s.Run(name, func() {
+			s.runLoading(s.valuePack(c.decls, "[data a, data b]"), runfile(c.binds), func(command, stdout, stderr string, err error) {
+				failed, defaulted := warned(stderr)
+				if c.want == "" {
+					s.Require().Error(err, command)
+					s.Empty(failed, command)
+					s.Empty(defaulted, command)
+					for _, bind := range c.failed {
+						s.ErrorContains(err, "loading [bind."+bind+"]: ", command)
+					}
+					for _, data := range []string{"a", "b"} {
+						line := "data 'com/ex/" + data + "' cannot be read: it has no value yet"
+						if slices.Contains(c.unready, data) {
+							s.ErrorContains(err, line, command)
+						} else {
+							s.NotContains(err.Error(), line, command)
+						}
+					}
+					return
+				}
+				s.Require().NoError(err, command)
+				if command == "exec" {
+					s.JSONEq(c.want, s.decisionValue(stdout))
+				}
+				s.Equal(c.failed, failed, command)
+				s.Equal(c.defaulted, defaulted, command)
+				s.NotContains(stderr, "unbound", command)
+			})
+		})
+	}
+}
+
+// decisionValue is the value of exec's single output, as JSON.
+func (s *CmdTestSuite) decisionValue(stdout string) string {
+	var parsed []struct {
+		Decision struct {
+			Value json.RawMessage `json:"value"`
+		} `json:"decision"`
+	}
+	s.Require().NoError(json.Unmarshal([]byte(stdout), &parsed), stdout)
+	s.Require().Len(parsed, 1, stdout)
+	return string(parsed[0].Decision.Value)
+}
+
+// A command that is stopped during a load does not go on with the defaults.
+func (s *CmdTestSuite) TestExecAndBenchStoppedDuringALoadDoNotFallBack() {
+	dir := s.valuePack(`data a: number default "one.json"`, "[data a]")
+	for _, command := range []string{"exec", "bench"} {
+		ctx, cancel := context.WithCancel(s.T().Context())
+		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			cancel()
+			<-r.Context().Done()
+		}))
+		run := s.portsRunfile(server.URL, "", "com/ex/a")
+		var err error
+		var stderr string
+		s.captureStdout(func() {
+			stderr = s.captureStderr(func() {
+				cli := Setup(ctx, "test")
+				err = Execute(ctx, cli, []string{"sentrie", command, "com/ex/pol/v", "--pack-location", dir, "--run", run})
+			})
+		})
+		s.ErrorContains(err, "loading [bind.b0]: ", command)
+		s.NotContains(stderr, fellBack, command)
+		cancel()
+		server.Close()
 	}
 }

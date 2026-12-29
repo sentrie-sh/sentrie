@@ -143,11 +143,11 @@ func checkBinds(stderr io.Writer, idx *index.Index, rf *runfile.Runfile) error {
 }
 
 // loadDataOnce fills exec's data for a command that evaluates and then exits:
-// it waits for every bind, and fails when a load fails or when a declaration has
-// neither a default nor a bind. Without the wait, a declaration with both would
-// answer from its default. serve loads in the background instead and starts
-// without a value. validate loads nothing, since the pack itself is sound.
-func loadDataOnce(ctx context.Context, exec runtime.Executor, rf *runfile.Runfile) error {
+// it waits for every bind, so that a default is used only if the load failed,
+// which it warns about. It fails when a declaration ends up without a value.
+// serve loads in the background instead and starts without a value. validate
+// loads nothing, since the pack itself is sound.
+func loadDataOnce(ctx context.Context, stderr io.Writer, exec runtime.Executor, rf *runfile.Runfile) error {
 	var errs []error
 	for _, d := range ports.Unfed(rf, exec.Index()) {
 		errs = append(errs, fmt.Errorf("data '%s' at %s has no value: it declares no default, and no bind in a runfile feeds it", d.FQN, d.Statement.Span()))
@@ -159,7 +159,36 @@ func loadDataOnce(ctx context.Context, exec runtime.Executor, rf *runfile.Runfil
 	if err != nil {
 		return err
 	}
-	return data.LoadOnce(ctx, exec.Data())
+	loadErr := data.LoadOnce(ctx, exec.Data())
+	if loadErr == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return loadErr
+	}
+	fed := map[string]bool{}
+	for _, b := range rf.Binds {
+		for _, name := range b.Data {
+			fed[name] = true
+		}
+	}
+	warnings := strings.Split(loadErr.Error(), "\n")
+	for _, d := range exec.Data().Status() {
+		if !d.Ready {
+			errs = append(errs, fmt.Errorf("data '%s' cannot be read: %s", d.Name, d.Problem))
+		} else if fed[d.Name] && d.Bind == runtime.DefaultBind {
+			warnings = append(warnings, fmt.Sprintf("data '%s' has its default value", d.Name))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(append([]error{loadErr}, errs...)...)
+	}
+	for _, warning := range warnings {
+		if _, err := fmt.Fprintf(stderr, "warning: %s\n", warning); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // explainDenial says how to grant what err reports as not granted.

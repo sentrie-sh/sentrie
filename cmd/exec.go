@@ -147,7 +147,7 @@ func execCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
-	if err := loadDataOnce(ctx, exec, rf); err != nil {
+	if err := loadDataOnce(ctx, os.Stderr, exec, rf); err != nil {
 		return err
 	}
 
