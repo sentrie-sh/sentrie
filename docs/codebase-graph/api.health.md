@@ -15,7 +15,7 @@ The two probe endpoints ([#40](https://github.com/sentrie-sh/sentrie/issues/40))
 
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
-| `api.health` | `CALLS` | [[runtime.executor]] | `Index()` and `BuiltinModules()` are read to build the deep report. |
+| `api.health` | `CALLS` | [[runtime.executor]] | `Index()`, `BuiltinModules()` and `Data().Status()` are read to build the deep report. |
 | `api.health` | `CALLS` | [[index.status]] | `Index.Status()` supplies validated/committed state, errors and statistics without triggering validation. |
 | `api.health` | `READS_FROM` | [[infra.filesystem]] | `os.Stat` on the pack directory, to report whether it is still accessible. |
 | [[api.http]] | `CALLS` | `api.health` | Registers `GET /health` and `GET /health/deep`. |
@@ -28,7 +28,7 @@ The two probe endpoints ([#40](https://github.com/sentrie-sh/sentrie/issues/40))
   - **Exceptions:** None.
 
 - **Signature:** `GET /health/deep`
-  - **Behavior:** `{"status", "time", "components", "errors"}`. Components: `index` (`validated`, `committed`, `validation_error` and `commit_error` (fixed strings or null), `statistics` of namespaces, policies, programs, rules, shapes), `executor` (`initialized`), `js_runtime` (`registry_initialized`, `builtin_modules` with the sorted registered module keys), `pack` (`loaded`, `name`, `version`, `accessible`, `error`). `status` is `healthy` or `unhealthy`; there is no `degraded`. Any unhealthy component makes the whole response `unhealthy` with HTTP 503 (200 otherwise), and adds `{"component", "message"}` to `errors`, which is always an array, never null (for the index, the message is one of the fixed strings above, not the underlying error). `validated` is false when validation failed, as in the issue's unhealthy example. A commit failure inside `Validate` is also recorded as the validation error, and is reported once, as `commit_error`.
+  - **Behavior:** `{"status", "time", "components", "errors"}`. Components: `index` (`validated`, `committed`, `validation_error` and `commit_error` (fixed strings or null), `statistics` of namespaces, policies, programs, rules, shapes), `executor` (`initialized`), `js_runtime` (`registry_initialized`, `builtin_modules` with the sorted registered module keys), `pack` (`loaded`, `name`, `version`, `accessible`, `error`), `data` (one entry per data declaration by full name: `status`, `bind`, `version`, `error`; unhealthy while it has no value or a stale one). `status` is `healthy` or `unhealthy`; there is no `degraded`. Any unhealthy component makes the whole response `unhealthy` with HTTP 503 (200 otherwise), and adds `{"component", "message"}` to `errors`, which is always an array, never null (for the index, the message is one of the fixed strings above, not the underlying error). `validated` is false when validation failed, as in the issue's unhealthy example. A commit failure inside `Validate` is also recorded as the validation error, and is reported once, as `commit_error`.
   - **Side Effects:** None. It never validates or commits the index.
   - **Exceptions:** None.
 

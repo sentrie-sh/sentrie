@@ -92,6 +92,9 @@ type Executor interface {
 	Index() *index.Index
 	// BuiltinModules lists the registered built-in modules, sorted, for health checks.
 	BuiltinModules() []string
+	// Data is where values for the pack's data declarations are delivered and
+	// their state is read.
+	Data() *DataStore
 	// Close releases every loaded module. Evaluations started afterwards fail
 	// with ErrExecutorClosed once they need a module. Close is idempotent.
 	Close() error
@@ -123,9 +126,8 @@ type executorImpl struct {
 	evalTimeout      time.Duration
 	capabilities     *capabilities.Capabilities // operator grant; nil allows everything (WithCapabilities)
 
-	// data holds the value of every declaration that has one. It is written
-	// only by loadData, before the executor is shared.
-	data map[*index.Data]box.Value
+	// data holds the current value of every data declaration.
+	data *DataStore
 
 	// modules holds every loaded module for the executor's lifetime, keyed by
 	// module path. Its size is bounded by the pack's distinct `use` targets, so
@@ -165,6 +167,8 @@ func NewExecutor(idx *index.Index, opts ...NewExecutorOption) (Executor, error) 
 	// Register TypeScript builtin module for JavaScript globals
 	exec.jsRegistry.RegisterTSBuiltin("js", string(js.BuiltinJSTS))
 
+	exec.data = &DataStore{exec: exec}
+
 	for _, opt := range opts {
 		opt(exec)
 	}
@@ -173,7 +177,7 @@ func NewExecutor(idx *index.Index, opts ...NewExecutorOption) (Executor, error) 
 	// a pack whose data does not match fails before serving a request.
 	// The check is CPU-only over data already in memory; NewExecutor has no
 	// caller context to bound it with.
-	if err := exec.loadData(context.Background()); err != nil {
+	if err := exec.data.loadDefaults(context.Background()); err != nil {
 		return nil, err
 	}
 
@@ -182,6 +186,10 @@ func NewExecutor(idx *index.Index, opts ...NewExecutorOption) (Executor, error) 
 
 func (e *executorImpl) Index() *index.Index {
 	return e.index
+}
+
+func (e *executorImpl) Data() *DataStore {
+	return e.data
 }
 
 func (e *executorImpl) BuiltinModules() []string {
@@ -253,6 +261,8 @@ func (e *executorImpl) withEvalDeadline(parent context.Context) (_ context.Conte
 func (e *executorImpl) ExecPolicy(ctx context.Context, namespace, policy string, facts map[string]any) ([]*ExecutorOutput, error) {
 	ctx, cancel, annotate := e.withEvalDeadline(ctx)
 	defer cancel()
+	// One pin for every rule, so they cannot answer from different data.
+	ctx = e.data.withDataPin(ctx)
 
 	p, err := e.index.ResolvePolicy(namespace, policy)
 	if err != nil {
@@ -342,10 +352,23 @@ func (e *executorImpl) markDevCapabilities(output *ExecutorOutput) *ExecutorOutp
 // importing rule's context (nil for a top-level evaluation). The new root
 // context takes over the caller's call depth and eval frame counter, so an
 // imported decision does not reset the recursion limits.
-func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule string, injectedFacts map[string]any, caller *ExecutionContext) (_ *ExecutorOutput, err error) {
+func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule string, injectedFacts map[string]any, caller *ExecutionContext) (output *ExecutorOutput, err error) {
 	ctx, cancel, annotate := e.withEvalDeadline(ctx)
 	defer cancel()
 	defer func() { err = annotate(err) }()
+
+	ctx = e.data.withDataPin(ctx)
+	if caller == nil {
+		// The root of the trace lists the version of all data the decision
+		// read, imported policies and derive bodies included.
+		var reads *dataReads
+		ctx, reads = withDataReads(ctx)
+		defer func() {
+			if read := reads.list(); len(read) > 0 && output != nil && output.RuleNode != nil {
+				output.RuleNode.Meta["data"] = e.data.pinned(ctx).trace(read)
+			}
+		}()
+	}
 
 	// Validate exported
 	p, err := e.index.ResolvePolicy(namespace, policy)
@@ -405,6 +428,10 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 		if factStatement.Default != nil {
 			// evaluate the default value, this will be injected into the context
 			val, _, err := eval(ctx, ec, e, p, factStatement.Default)
+			if stdErr.Is(err, ErrDataNotReady) {
+				// Not the caller's mistake, which ErrUnresolvableFact reports.
+				return nil, fmt.Errorf("default value of fact '%s': %w", factName, err)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", err.Error(), xerr.ErrUnresolvableFact(factName))
 			}

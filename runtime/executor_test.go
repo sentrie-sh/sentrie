@@ -333,6 +333,7 @@ func testExecutorForModuleBinding() *executorImpl {
 		index:            idx,
 		jsRegistry:       js.NewRegistry("."),
 		callMemoizePerch: perch.New[any](16),
+		data:             &DataStore{},
 		modules:          map[string]*moduleLoad{},
 	}
 	exec.jsRegistry.RegisterGoBuiltin("hash", js.BuiltinHashGo)

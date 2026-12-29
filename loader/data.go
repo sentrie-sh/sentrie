@@ -6,6 +6,7 @@ package loader
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ func loadDataDefaults(ctx context.Context, p *pack.PackFile, programs []*ast.Pro
 	defer func() { _ = root.Close() }()
 
 	p.DataValues = make(map[string]box.Value, len(declared))
+	p.DataDigests = make(map[string]string, len(declared))
 	for _, d := range declared {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -58,53 +60,56 @@ func loadDataDefaults(ctx context.Context, p *pack.PackFile, programs []*ast.Pro
 		if _, ok := p.DataValues[file]; ok {
 			continue
 		}
-		v, err := readDataFile(root, file)
+		content, err := readDataFile(root, file)
+		if err == nil {
+			p.DataValues[file], err = decodeDataJSON(content)
+		}
 		if err != nil {
 			return fmt.Errorf("default %q of data '%s' at %s: %w", d.Default.Value, d.Name, d.Default.Span(), err)
 		}
-		p.DataValues[file] = v
+		p.DataDigests[file] = fmt.Sprintf("sha256:%x", sha256.Sum256(content))
 	}
 	return nil
 }
 
-// readDataFile reads one data file under root and decodes it as JSON.
-func readDataFile(root *os.Root, file string) (box.Value, error) {
+// readDataFile reads one data file under root.
+func readDataFile(root *os.Root, file string) ([]byte, error) {
 	if filepath.IsAbs(file) {
-		return box.Undefined(), errors.New("path must be relative to the pack root")
+		return nil, errors.New("path must be relative to the pack root")
 	}
 	// IsLocal rejects empty paths, `..` escapes and (on Windows) reserved names.
 	rel := filepath.FromSlash(file)
 	if !filepath.IsLocal(rel) {
-		return box.Undefined(), errors.New("path escapes the pack root")
+		return nil, errors.New("path escapes the pack root")
 	}
 
 	f, err := root.Open(rel)
 	if err != nil {
-		return box.Undefined(), err
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
 	if err != nil {
-		return box.Undefined(), err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return box.Undefined(), errors.New("not a regular file")
+		return nil, errors.New("not a regular file")
 	}
 	if info.Size() > MaxDataFileSize {
-		return box.Undefined(), fmt.Errorf("file is %d bytes, larger than the %d byte limit", info.Size(), MaxDataFileSize)
+		return nil, fmt.Errorf("file is %d bytes, larger than the %d byte limit", info.Size(), MaxDataFileSize)
 	}
 	// The limit is enforced on the bytes read too, in case the file grows
 	// between Stat and Read.
 	content, err := io.ReadAll(io.LimitReader(f, MaxDataFileSize+1))
 	if err != nil {
-		return box.Undefined(), err
+		return nil, err
 	}
 	if int64(len(content)) > MaxDataFileSize {
-		return box.Undefined(), fmt.Errorf("file is larger than the %d byte limit", MaxDataFileSize)
+		return nil, fmt.Errorf("file is larger than the %d byte limit", MaxDataFileSize)
 	}
 
-	return decodeDataJSON(content)
+	return content, nil
 }
 
 // decodeDataJSON decodes one JSON document the way request facts are decoded

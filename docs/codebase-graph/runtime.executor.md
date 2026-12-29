@@ -16,6 +16,7 @@ The top-level driver: it owns the index, the JS registry, the loaded modules, an
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | `runtime.executor` | `CALLS` | [[runtime.data]] | `NewExecutor` loads and validates every data default once. |
+| `runtime.executor` | `CALLS` | [[runtime.data_store]] | Pins the data in `ExecPolicy`, or in `execRuleFrom` when nothing has, and puts the versions a decision read in the root trace node's `data` metadata. |
 | `runtime.executor` | `DEPENDS_ON` | [[index]] | `ResolvePolicy`, `VerifyRuleExported`, `Policy.Facts/Lets/Uses/Rules/RuleExports`. |
 | `runtime.executor` | `CALLS` | [[runtime.exec_ctx]] | Creates the per-run context and injects facts, lets, and module bindings. |
 | `runtime.executor` | `CALLS` | [[runtime.eval]] | Evaluates fact defaults, the `when` gate, the body, the `default` clause, and attachments. |

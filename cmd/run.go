@@ -129,8 +129,9 @@ func newGrantedExecutor(ctx context.Context, stderr io.Writer, idx *index.Index,
 }
 
 // checkDataSupplied fails when a data declaration has no default: nothing else
-// can supply a value yet, and an evaluation must not start without one.
-// validate does not check this, since the pack itself is sound.
+// can supply a value yet, and exec and bench have no time to wait for one.
+// serve starts without it and reports it in /health/deep. validate does not
+// check it, since the pack itself is sound.
 func checkDataSupplied(idx *index.Index) error {
 	var errs []error
 	for _, d := range idx.AllData() {

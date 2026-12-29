@@ -75,18 +75,28 @@ func evalCall(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *
 			// answer would outlive the execution whose clock produced it.
 			hashKey += fmt.Sprintf("@%d", ec.CreatedAt().UnixNano())
 		}
+		if _, isModule := ec.Module(moduleAlias(t)); !isModule {
+			// A derive, or a lambda bound to a let, may read data. The key
+			// changes with the data, and the cached answer keeps what it read
+			// so that the trace of a later decision still lists it.
+			hashKey += "#" + exec.data.pinned(ctx).memoKey()
+		}
 		loader := func(ctx context.Context, key string) (any, error) {
-			return target(ctx, args...)
+			inner, reads := withDataReads(ctx)
+			v, err := target(inner, args...)
+			if err != nil {
+				// A failure is not cached, so its reads are recorded here.
+				recordDataReads(ctx, reads.list()...)
+			}
+			return memoizedCall{value: v, read: reads.list()}, err
 		}
 		out, _, err := exec.callMemoizePerch.Get(ctx, hashKey, ttl, loader)
 		if err != nil {
 			return box.Undefined(), err
 		}
-		v, ok := out.(box.Value)
-		if ok {
-			return v, nil
-		}
-		return box.FromAny(out), nil
+		answer := out.(memoizedCall)
+		recordDataReads(ctx, answer.read...)
+		return answer.value, nil
 	}
 
 	// call the target
@@ -102,6 +112,21 @@ func evalCall(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *
 		return box.Undefined(), n.SetErr(err), err
 	}
 	return out, n.SetResult(out), nil
+}
+
+// memoizedCall is an entry of the call memo cache.
+type memoizedCall struct {
+	value box.Value
+	read  []*index.Data
+}
+
+// moduleAlias is the alias in an `alias.fn` callee, or "".
+func moduleAlias(t *ast.CallExpression) string {
+	alias, fn := splitAliasFn(t.Callee.String())
+	if fn == "" {
+		return ""
+	}
+	return alias
 }
 
 // clockDependentBuiltins and clockDependentModuleCalls name the callees whose

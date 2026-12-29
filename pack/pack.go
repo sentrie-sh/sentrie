@@ -39,6 +39,9 @@ type PackFile struct {
 	// fills it; it is not part of the manifest. The values are shared by every
 	// evaluation and must not be mutated.
 	DataValues map[string]box.Value `toml:"-" json:"-"`
+	// DataDigests holds the SHA-256 of each file in DataValues, which is the
+	// version a decision's trace records for a default.
+	DataDigests map[string]string `toml:"-" json:"-"`
 }
 
 type SentrieSchema struct {

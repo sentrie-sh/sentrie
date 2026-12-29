@@ -45,7 +45,7 @@ tags: filesystem, manifest-discovery, schema-validation, bootstrap, toml
 
 - **Signature:** `loadDataDefaults(ctx, p *pack.PackFile, programs []*ast.Program) -> error` / `MaxDataFileSize` (16 MiB)
   - **Behavior:** Called by `LoadPrograms`. For each data declaration with a `default`: rejects absolute and non-local paths (`filepath.IsLocal`), opens the file through an `os.Root` on `Location` (so symlinks are confined to the pack), requires a regular file, bounds the size by stat and by a limited read, decodes one JSON document with `encoding/json` and boxes it with `box.FromBoundaryAny`. A file named by several declarations is read once.
-  - **Side Effects:** Reads files; sets `p.DataValues`, keyed by cleaned path as [[index.data]] looks it up.
+  - **Side Effects:** Reads files; sets `p.DataValues` and `p.DataDigests`, keyed by cleaned path as [[index.data]] looks it up.
   - **Exceptions:** `default "<file>" of data '<name>' at <span>: ...`.
 
 - **Signature:** `IsValidPackName(name: string) -> bool`

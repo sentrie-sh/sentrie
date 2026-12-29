@@ -102,6 +102,7 @@ func (s *RuntimeTestSuite) TestEvalCallMemoizedHitAndMiss() {
 	p := newEvalTestPolicy()
 	exec := &executorImpl{
 		callMemoizePerch: perch.New[any](16),
+		data:             &DataStore{},
 	}
 
 	const builtinName = "test_wave2_memoized_builtin"
@@ -164,6 +165,7 @@ func (s *RuntimeTestSuite) TestEvalCallInjectedErrorPassthrough() {
 	p := newEvalTestPolicy()
 	exec := &executorImpl{
 		callMemoizePerch: perch.New[any](16),
+		data:             &DataStore{},
 	}
 	ec := NewExecutionContext(p, exec)
 

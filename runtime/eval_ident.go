@@ -63,11 +63,11 @@ func evalIdent(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p 
 		// check the type of the let declaration; undefined (missing data)
 		// passes through as it does for an untyped let (#148)
 		if v.Type != nil && !val.IsUndefined() {
-			if err := validateValueAgainstTypeRef(ctx, ec, exec, typeCheckScope(ec, p), val, v.Type, v.Value.Span()); err != nil {
+			val, err = bindLetValue(ctx, ec, exec, p, v, val)
+			if err != nil {
 				wrappedErr := fmt.Errorf("invalid value for let declaration %s: %w", i, err)
 				return box.Undefined(), n.SetErr(wrappedErr), wrappedErr
 			}
-			val = bindTypedValue(val, v.Type)
 		}
 
 		ec.SetLocal(i.Value, val, false)
