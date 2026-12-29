@@ -239,3 +239,9 @@ policy p {
 	}
 	suite.Equal([]string{`3 derive ""`, `5 p "held"`, `6 p ""`, `8 p "inner"`, `9 p ""`}, got)
 }
+
+// The declared type is checked even when no default is bound to it.
+func (suite *IndexTestSuite) TestDataTypeMustExist() {
+	_, err := suite.indexData("namespace a\ndata x: list[Nope]\n")
+	suite.Require().ErrorContains(err, "shape 'Nope' not found")
+}
