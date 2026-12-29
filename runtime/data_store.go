@@ -19,8 +19,9 @@ import (
 	"github.com/sentrie-sh/sentrie/index"
 )
 
-// ErrDataNotReady is the error of a rule that reads data with no value yet, or
-// with one older than the declaration's max_age. It is an error and not the
+// ErrDataNotReady is the error of a rule that reads data with no value, or with
+// one older than the declaration's max_age, when no fetch is running that could
+// bring one or the fetch it waited for failed. It is an error and not the
 // value `unknown` because the language answers `x not in unknown` and
 // `unknown != x` with true: a deny list that has not arrived would allow
 // everyone. The failed rule reports `unknown`.
@@ -36,6 +37,72 @@ type DataStore struct {
 	exec    *executorImpl
 	writing sync.Mutex // serializes deliveries; readers only load current
 	current atomic.Pointer[dataSnapshot]
+
+	fetchesMu sync.Mutex
+	fetches   map[string]*dataFetch // the running fetch of each bind
+}
+
+// dataFetch is one running attempt to get a bind's dataset. err is set before
+// done is closed.
+type dataFetch struct {
+	names []string // the declarations it feeds, by FQN
+	done  chan struct{}
+	err   error
+}
+
+// Fetch loads the dataset of a bind and delivers it. While it runs, a read of a
+// named declaration that is not ready waits for it instead of failing.
+//
+// Only one load of a bind runs at a time: a call made during one waits for it
+// and returns its result, the starting call's cancellation included. So ctx must
+// be the engine's and never a request's. The text of load's error reaches
+// clients in the error of a waiting rule, so it must not hold a secret.
+func (s *DataStore) Fetch(ctx context.Context, bind string, names []string, load func(context.Context) (DataDelivery, error)) (err error) {
+	s.fetchesMu.Lock()
+	if running := s.fetches[bind]; running != nil {
+		s.fetchesMu.Unlock()
+		select {
+		case <-running.done:
+			return running.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	f := &dataFetch{names: names, done: make(chan struct{})}
+	if s.fetches == nil {
+		s.fetches = map[string]*dataFetch{}
+	}
+	s.fetches[bind] = f
+	s.fetchesMu.Unlock()
+
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("load of bind '%s' panicked: %v", bind, r)
+		}
+		s.fetchesMu.Lock()
+		delete(s.fetches, bind)
+		s.fetchesMu.Unlock()
+		f.err = err
+		close(f.done)
+	}()
+	d, err := load(ctx)
+	if err != nil {
+		return err
+	}
+	d.Bind = bind
+	return s.Deliver(ctx, d)
+}
+
+// fetching returns a running fetch that feeds d, or nil.
+func (s *DataStore) fetching(d *index.Data) *dataFetch {
+	s.fetchesMu.Lock()
+	defer s.fetchesMu.Unlock()
+	for _, f := range s.fetches {
+		if slices.Contains(f.names, d.FQN.String()) {
+			return f
+		}
+	}
+	return nil
 }
 
 // dataSnapshot is immutable once published.
@@ -50,6 +117,7 @@ type dataVersion struct {
 	bind    string
 	id      string
 	value   box.Value
+	at      time.Time // DataDelivery.At; zero for a default
 	expires time.Time // zero when the value never goes stale
 
 	// typed caches the value bound to the type of each let that reads it, so a
@@ -72,8 +140,18 @@ type DataDelivery struct {
 
 // Deliver checks each value against its declaration's type and publishes those
 // that pass, together. A declaration whose value fails keeps its last version;
-// the returned error names every one that did.
+// the returned error names every one that did. A value older than the one its
+// bind delivered before is dropped without an error, so a slow fetch cannot
+// undo a newer one.
 func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
+	if d.At.IsZero() {
+		return fmt.Errorf("delivery from bind '%s' has no time", d.Bind)
+	}
+	if now := time.Now(); d.At.After(now) {
+		// A source with a fast clock would otherwise outlive its max_age and
+		// make its own next deliveries look old.
+		d.At = now
+	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
 
@@ -89,16 +167,22 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 			errs = append(errs, fmt.Errorf("bind '%s' delivers data '%s', which the pack does not declare", d.Bind, name))
 			continue
 		}
+		if cur := s.pin().versions[decl]; cur != nil && cur.bind == d.Bind && d.At.Before(cur.at) {
+			continue
+		}
 		value, err := s.exec.checkDataValue(ctx, decl, d.Values[name])
 		if err != nil {
 			errs = append(errs, fmt.Errorf("value of data '%s' from bind '%s' does not match its declared type: %w", name, d.Bind, err))
 			continue
 		}
-		v := &dataVersion{bind: d.Bind, id: d.Version, value: value}
+		v := &dataVersion{bind: d.Bind, id: d.Version, value: value, at: d.At}
 		if decl.MaxAge > 0 {
 			v.expires = d.At.Add(decl.MaxAge)
 		}
 		accepted[decl] = v
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	s.publish(accepted)
 	return errors.Join(errs...)
@@ -144,22 +228,26 @@ func (s *DataStore) Status() []DataStatus {
 }
 
 // dataPin is the data one decision sees: a snapshot, and the time that decides
-// which of its values are stale.
+// which of its values are stale. A declaration that was not ready then gets the
+// first ready value the decision reads, and keeps it.
 type dataPin struct {
 	*dataSnapshot
 	at time.Time
+
+	mu   sync.Mutex // the rules of a policy share the pin and run concurrently
+	late map[*index.Data]*dataVersion
 }
 
-func (s *DataStore) pin() dataPin {
+func (s *DataStore) pin() *dataPin {
 	snapshot := s.current.Load()
 	if snapshot == nil {
 		snapshot = &dataSnapshot{}
 	}
-	return dataPin{dataSnapshot: snapshot, at: time.Now()}
+	return &dataPin{dataSnapshot: snapshot, at: time.Now(), late: map[*index.Data]*dataVersion{}}
 }
 
 // problem says why d cannot be read, or "" when it can.
-func (p dataPin) problem(d *index.Data) string {
+func (p *dataPin) problem(d *index.Data) string {
 	switch v := p.versions[d]; {
 	case v == nil:
 		return "it has no value yet"
@@ -169,16 +257,66 @@ func (p dataPin) problem(d *index.Data) string {
 	return ""
 }
 
-// memoKey identifies what every read answers under this pin. Values of one
-// snapshot go stale in a fixed order, so counting them is enough.
-func (p dataPin) memoKey() string {
-	stale := 0
-	for _, v := range p.versions {
-		if v.stale(p.at) {
-			stale++
+// version is the version the decision uses for d, or nil if it has none so far.
+func (p *dataPin) version(d *index.Data) *dataVersion {
+	if p.problem(d) == "" {
+		return p.versions[d]
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.late[d]
+}
+
+// settle returns the decision's version of d. If it has none, now supplies it,
+// together with every other declaration that was not ready and is now: values
+// that arrived in one delivery must not end up mixed with a later one.
+func (p *dataPin) settle(d *index.Data, now *dataPin) *dataVersion {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.late[d] == nil {
+		for other, v := range now.versions {
+			if p.late[other] == nil && p.problem(other) != "" && now.problem(other) == "" {
+				p.late[other] = v
+			}
 		}
 	}
-	return fmt.Sprintf("%d-%d", p.seq, stale)
+	return p.late[d]
+}
+
+// read returns the version of d for the decision that holds pin. When d is not
+// ready it waits for the running fetch, no longer than ctx allows. It does not
+// wait for another attempt after a failed one.
+func (s *DataStore) read(ctx context.Context, pin *dataPin, d *index.Data) (*dataVersion, error) {
+	if v := pin.version(d); v != nil {
+		return v, nil
+	}
+	// The fetch is looked up before the value: it delivers before it ends, so
+	// finding neither means that nothing is coming.
+	running := s.fetching(d)
+	now := s.pin()
+	if now.problem(d) != "" && running != nil {
+		select {
+		case <-running.done:
+			now = s.pin()
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: data '%s' is still being fetched: %w", ErrDataNotReady, d.FQN, ctx.Err())
+		}
+	}
+	problem := now.problem(d)
+	if problem == "" {
+		return pin.settle(d, now), nil
+	}
+	if running != nil && running.err != nil {
+		problem = fmt.Sprintf("%s, and fetching it failed: %s", problem, running.err)
+	}
+	return nil, fmt.Errorf("%w: data '%s' cannot be read: %s", ErrDataNotReady, d.FQN, problem)
+}
+
+// allReady reports whether every declaration was ready when the decision began.
+// If not, what a read answers is settled during the decision, so its calls
+// cannot share the memo cache. If so, seq identifies every answer.
+func (p *dataPin) allReady(declared []*index.Data) bool {
+	return !slices.ContainsFunc(declared, func(d *index.Data) bool { return p.problem(d) != "" })
 }
 
 type (
@@ -190,48 +328,38 @@ type (
 // context. A context that has a pin keeps it, so the rules of one policy and
 // the policies they import agree.
 func (s *DataStore) withDataPin(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(dataPinKey{}).(dataPin); ok {
+	if _, ok := ctx.Value(dataPinKey{}).(*dataPin); ok {
 		return ctx
 	}
 	return context.WithValue(ctx, dataPinKey{}, s.pin())
 }
 
-func (s *DataStore) pinned(ctx context.Context) dataPin {
-	if pin, ok := ctx.Value(dataPinKey{}).(dataPin); ok {
+func (s *DataStore) pinned(ctx context.Context) *dataPin {
+	if pin, ok := ctx.Value(dataPinKey{}).(*dataPin); ok {
 		return pin
 	}
 	return s.pin()
 }
 
-// dataReads collects the declarations read under a context. A decision may
-// evaluate on more than one goroutine only through the memo cache, whose
-// loader has its own; the lock keeps that an implementation detail.
-type dataReads struct {
-	mu   sync.Mutex
-	seen map[*index.Data]bool
-}
+// dataReads collects the declarations read under a context. Each rule, and each
+// memoized call, has its own and evaluates on one goroutine.
+type dataReads map[*index.Data]bool
 
-func withDataReads(ctx context.Context) (context.Context, *dataReads) {
-	r := &dataReads{seen: map[*index.Data]bool{}}
+func withDataReads(ctx context.Context) (context.Context, dataReads) {
+	r := dataReads{}
 	return context.WithValue(ctx, dataReadsKey{}, r), r
 }
 
 func recordDataReads(ctx context.Context, read ...*index.Data) {
-	r, ok := ctx.Value(dataReadsKey{}).(*dataReads)
-	if !ok {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, d := range read {
-		r.seen[d] = true
+	if r, ok := ctx.Value(dataReadsKey{}).(dataReads); ok {
+		for _, d := range read {
+			r[d] = true
+		}
 	}
 }
 
-func (r *dataReads) list() []*index.Data {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return slices.SortedFunc(maps.Keys(r.seen), func(a, b *index.Data) int {
+func (r dataReads) list() []*index.Data {
+	return slices.SortedFunc(maps.Keys(r), func(a, b *index.Data) int {
 		return strings.Compare(a.FQN.String(), b.FQN.String())
 	})
 }
@@ -243,11 +371,15 @@ type tracedData struct {
 	Version string `json:"version,omitempty"`
 }
 
-func (p dataPin) trace(read []*index.Data) []tracedData {
+func (p *dataPin) trace(read []*index.Data) []tracedData {
 	out := make([]tracedData, 0, len(read))
 	for _, d := range read {
 		t := tracedData{Name: d.FQN.String()}
-		if v := p.versions[d]; v != nil {
+		v := p.version(d)
+		if v == nil {
+			v = p.versions[d] // stale: the version it refused
+		}
+		if v != nil {
 			t.Bind, t.Version = v.bind, v.id
 		}
 		out = append(out, t)

@@ -73,11 +73,11 @@ func readData(ctx context.Context, ec *ExecutionContext, exec *executorImpl, t *
 		return nil, err
 	}
 	recordDataReads(ctx, d)
-	pin := exec.data.pinned(ctx)
-	if problem := pin.problem(d); problem != "" {
-		return nil, fmt.Errorf("%w: data '%s' at %s cannot be read: %s", ErrDataNotReady, d.FQN, t.Span(), problem)
+	v, err := exec.data.read(ctx, exec.data.pinned(ctx), d)
+	if err != nil {
+		return nil, fmt.Errorf("%w at %s", err, t.Span())
 	}
-	return pin.versions[d], nil
+	return v, nil
 }
 
 // evalData evaluates `data <name>`. It is allowed in a derive body

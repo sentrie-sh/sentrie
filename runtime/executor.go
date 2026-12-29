@@ -361,7 +361,7 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 	if caller == nil {
 		// The root of the trace lists the version of all data the decision
 		// read, imported policies and derive bodies included.
-		var reads *dataReads
+		var reads dataReads
 		ctx, reads = withDataReads(ctx)
 		defer func() {
 			if read := reads.list(); len(read) > 0 && output != nil && output.RuleNode != nil {
@@ -421,11 +421,27 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 			if err != nil {
 				return nil, err
 			}
-			continue // move on to the next fact
 		}
+	}
 
-		// if the fact has a default value, evaluate it and inject it into the context
-		if factStatement.Default != nil {
+	// A default may wait for data. A supplied fact of the wrong type, otherwise
+	// found when the rule runs, must not wait with it.
+	if !e.data.pinned(ctx).allReady(e.index.AllData()) {
+		if err := e.checkFactTypes(ctx, ec, p); err != nil {
+			return nil, err
+		}
+	}
+
+	// Defaults come after the supplied facts, so a missing or null fact is
+	// reported whatever a default would have done. They run in source order, so
+	// a request always gets the same answer when one reads another.
+	inOrder := func(a, b string) int {
+		return cmp.Or(cmp.Compare(p.Facts[a].Span().From.Offset, p.Facts[b].Span().From.Offset), cmp.Compare(a, b))
+	}
+	for _, alias := range slices.SortedFunc(maps.Keys(p.Facts), inOrder) {
+		factStatement := p.Facts[alias]
+		factName := factStatement.Name
+		if _, supplied := injectedFacts[factName]; !supplied && factStatement.Default != nil {
 			// evaluate the default value, this will be injected into the context
 			val, _, err := eval(ctx, ec, e, p, factStatement.Default)
 			if stdErr.Is(err, ErrDataNotReady) {
@@ -493,6 +509,21 @@ func (e *executorImpl) execRuleFrom(ctx context.Context, namespace, policy, rule
 	}, err
 }
 
+// checkFactTypes checks every fact bound in ec against its declared type.
+func (e *executorImpl) checkFactTypes(ctx context.Context, ec *ExecutionContext, p *index.Policy) error {
+	for name, fact := range ec.facts {
+		if fact.typeRef == nil {
+			// if there's no shape indication, we skip validation
+			continue
+		}
+		stmt := p.Facts[name]
+		if err := validateValueAgainstTypeRef(ctx, ec, e, p, fact.value, fact.typeRef, stmt.Span()); err != nil {
+			return &factError{ec: ec, name: stmt.Name, isDefault: fact.isDefault, err: err}
+		}
+	}
+	return nil
+}
+
 func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, namespace, policy, rule string) (*Decision, DecisionAttachments, *trace.Node, error) {
 	// Rule entry: a rule reached through another rule, or one ExecPolicy
 	// starts after the deadline, does not begin evaluating (#225).
@@ -523,17 +554,8 @@ func (e *executorImpl) execRule(ctx context.Context, ec *ExecutionContext, names
 	})
 	defer done()
 
-	// validate the facts against the type
-	for name, fact := range ec.facts {
-		if fact.typeRef == nil {
-			// if there's no shape indication, we skip validation
-			continue
-		}
-		stmt := thePolicy.Facts[name]
-		// validate the value against the type
-		if err := validateValueAgainstTypeRef(ctx, ec, e, thePolicy, fact.value, fact.typeRef, stmt.Span()); err != nil {
-			return nil, nil, nil, &factError{ec: ec, name: stmt.Name, isDefault: fact.isDefault, err: err}
-		}
+	if err := e.checkFactTypes(ctx, ec, thePolicy); err != nil {
+		return nil, nil, nil, err
 	}
 
 	d, node, err := evaluateRuleOutcome(ctx, ec, e, thePolicy, theRule)

@@ -32,7 +32,7 @@ tags: manifest, packaging, permissions, semver, configuration, static-data
   - **Side Effects:** None.
   - **Exceptions:** None.
 
-- **Signature:** `PackFile` struct - `{ SchemaVersion *SentrieSchema, Pack *PackInformation, Permissions *Permissions, Engine *Engine, Metadata map[string]any, Location string, DataValues map[string]box.Value }`
+- **Signature:** `PackFile` struct - `{ SchemaVersion *SentrieSchema, Pack *PackInformation, Permissions *Permissions, Engine *Engine, Metadata map[string]any, Location string, DataValues map[string]box.Value, DataDigests map[string]string }`
   - **Behavior:** Direct TOML/JSON mapping of `sentrie.pack.toml`. `Location` and `DataValues` are tagged `toml:"-"`/`json:"-"` - they are **not** manifest fields but runtime-populated by [[loader]]: `Location` is the absolute directory used as the root for source discovery, relative `use` resolution and data files; `DataValues` is the default file of each data declaration, decoded and boxed once, keyed by its cleaned path, and `DataDigests` holds each file's SHA-256 under the same key.
   - **Side Effects:** None.
   - **Exceptions:** None.
