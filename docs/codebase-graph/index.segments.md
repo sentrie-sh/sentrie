@@ -17,7 +17,7 @@ Splits a user-supplied slash path such as `acme/security/s3/public_bucket` into 
 | :--- | :--- | :--- | :--- |
 | `index.segments` | `DEPENDS_ON` | [[ast]] | Splits and joins on `ast.FQNSeparator`. |
 | `index.segments` | `DEPENDS_ON` | [[xerr]] | Returns `ErrNamespaceNotFound` and `ErrPolicyNotFound`. |
-| `index.segments` | `DEPENDS_ON` | [[index]] | `checkNameAvailable` rejects a namespace and a policy with the same path, so at most one reading matches. |
+| `index.segments` | `DEPENDS_ON` | [[index.namespace]] | `checkNameAvailable` rejects a namespace and a policy with the same path, so at most one reading matches. |
 | `index.segments` | `CALLS` | [[index.resolve]] | Tries `ResolvePolicy` for each reading; probes `ResolveNamespace` per prefix only to choose the error. |
 | [[cmd]] | `CALLS` | [[index.segments]] | Turns a command-line target into a namespace/policy/rule triple. |
 | [[api.handle_decision]] | `CALLS` | [[index.segments]] | Turns the tail of a `/decision/` URL into the same triple. |

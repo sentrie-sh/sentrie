@@ -276,6 +276,14 @@ func (suite *IndexTestSuite) TestNamespaceAndPolicyWithTheSamePathConflict() {
 	suite.ErrorContains(suite.buildSources(namespace, policy), "conflict")
 }
 
+// A one-segment namespace is enough to report the policy, not the namespace, as
+// missing.
+func (suite *IndexTestSuite) TestResolveSegmentsMissingPolicyInOneSegmentNamespace() {
+	idx := suite.indexSources([2]string{"1.sentrie", "namespace a\n"})
+	_, _, _, err := idx.ResolveSegments("a/nope")
+	suite.ErrorContains(err, "policy: a/nope: not found")
+}
+
 func (suite *IndexTestSuite) TestResolveSegmentsWithSingleCharacterSegments() {
 	// Create a namespace with single character segments
 	singleCharNsStmt := ast.NewNamespaceStatement(

@@ -14,3 +14,8 @@
 - Decision: a not-found policy error carries the whole path. With two readings there is no single policy to name, and for `ns/policy/rule/extra` naming `ns/policy` would be false, since it exists.
 - Only the two tests the issue named had to change. The new `index`, `exec` and HTTP tests fail against `main`'s `segments.go`.
 - The graph node said `runtime` calls the resolver. It is `api`; corrected.
+
+### 11:14 - Test and review
+- The reviewer approved. Taken: the conflict check edge in the graph points at `index.namespace`. Declined: running the `exec` and HTTP tests in both load orders, because only the index depends on the order and its test covers both.
+- The test agent found no bug. In 1500 random packs none that validates matched both readings. One broken line was not caught, the first step of the prefix walk that chooses the error; a test covers it now.
+- _Model: claude-opus-5-6, subagents: 1x opus, 1x sonnet_
