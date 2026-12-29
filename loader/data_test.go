@@ -97,6 +97,9 @@ func (s *LoaderTestSuite) TestLoadDataDefaults_Rejections() {
 	}{
 		{name: "malformed JSON", file: "data/roles.json", files: map[string]string{"data/roles.json": `{"admin": [`}, wantErr: []string{"invalid JSON"}},
 		{name: "trailing content", file: "roles.json", files: map[string]string{"roles.json": `{"a": 1} {"b": 2}`}, wantErr: []string{"unexpected content"}},
+		{name: "name twice", file: "roles.json", files: map[string]string{"roles.json": `{"a": [1], "a": []}`}, wantErr: []string{"invalid JSON", "duplicate"}},
+		{name: "name twice inside", file: "roles.json", files: map[string]string{"roles.json": `[{"a": 1, "\u0061": 2}]`}, wantErr: []string{"invalid JSON", "duplicate"}},
+		{name: "invalid UTF-8", file: "roles.json", files: map[string]string{"roles.json": "{\"a\xff\": 1}"}, wantErr: []string{"invalid JSON", "UTF-8"}},
 		{name: "empty file", file: "roles.json", files: map[string]string{"roles.json": ``}, wantErr: []string{"invalid JSON"}},
 		{name: "missing file", file: "missing.json"},
 		{name: "empty path", file: "", wantErr: []string{"not a regular file"}},

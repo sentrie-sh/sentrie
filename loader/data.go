@@ -8,6 +8,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -117,7 +119,8 @@ func readDataFile(root *os.Root, file string) ([]byte, error) {
 // (json.Decoder.UseNumber, box.CheckJSONNumbers, then box.FromBoundaryAny), so
 // data and facts with the same JSON are equal, integers beyond 2^53 included.
 // Unlike the fact decoder, trailing content after the document is an error: a
-// data file holds exactly one value.
+// data file holds exactly one value. So is a name that occurs twice in an object:
+// one of its values would be lost without a word, maybe from a deny list.
 func DecodeDataJSON(content []byte) (box.Value, error) {
 	dec := json.NewDecoder(bytes.NewReader(content))
 	dec.UseNumber()
@@ -127,6 +130,9 @@ func DecodeDataJSON(content []byte) (box.Value, error) {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return box.Undefined(), errors.New("invalid JSON: unexpected content after the top-level value")
+	}
+	if err := jsonv2.Unmarshal(content, new(jsontext.Value)); err != nil {
+		return box.Undefined(), fmt.Errorf("invalid JSON: %w", err)
 	}
 	if err := box.CheckJSONNumbers(raw); err != nil {
 		return box.Undefined(), err
