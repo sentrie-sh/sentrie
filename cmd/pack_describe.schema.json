@@ -188,7 +188,7 @@
             }
           },
           "location": {
-            "description": "null when it is not declared in a source file, as for an entry of the manifest",
+            "description": "Where the declaration is, always set",
             "oneOf": [
               {
                 "$ref": "#/definitions/location"

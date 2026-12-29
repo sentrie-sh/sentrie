@@ -29,7 +29,7 @@ Gives every data declaration its value when the executor is built, and evaluates
   - **Exceptions:** `default "<file>" of data '<fqn>' does not match its declared type: ...`.
 
 - **Signature:** `evalData(ctx, ec, exec, p, t: *ast.DataExpression) -> (box.Value, *trace.Node, error)`
-  - **Behavior:** Resolves the name in the reading policy's namespace, or in the derive's namespace inside a derive body, and returns the shared value. The trace node is `data` with the name as written.
+  - **Behavior:** Resolves the name where the read is written: in the namespace of the context's policy, or of the derive inside a derive body (not of the policy being evaluated, which differs for a lambda that came through a decision import), and returns the shared value. The trace node is `data` with the name as written.
   - **Exceptions:** The lookup errors of [[index.data]]; `data '<fqn>' has no value` for a declaration with no default.
 
 ## 4. Operational Context & Gotchas

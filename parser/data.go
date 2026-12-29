@@ -14,7 +14,9 @@ import (
 // lets, fields and parameters may still be called that. `data` starts a
 // declaration at the head of a namespace statement and after `export`, where a
 // bare identifier is otherwise never valid, and a read when another identifier
-// follows it in an expression, where two identifiers are never adjacent.
+// follows it in an expression. The grammar has no two adjacent identifiers
+// there, but the parser accepts a list or an argument list without its commas,
+// so `[data x]`, once two elements, is now one read.
 const (
 	dataKeyword   = "data"
 	maxAgeKeyword = "max_age"

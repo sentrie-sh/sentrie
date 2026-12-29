@@ -9,7 +9,7 @@ tags: validation, pack-data, declaration, export, namespace
 # Node: index.Data (Data Declarations)
 
 ## 1. Architectural Role & Intent
-Indexes the namespace-level `data` declarations (#339) and resolves the `data <name>` reads that name them. A declaration shares its namespace's name space with policies, shapes, derives and child namespaces, and is visible to other namespaces only through `export data`, as shapes and derives are. The lookup here is the one the runtime uses too, so a read cannot resolve differently in the two.
+Indexes the namespace-level `data` declarations (#339) and resolves the `data <name>` reads that name them. A declaration shares its namespace's name space with policies, shapes, derives and child namespaces, and is visible to other namespaces only through `export data`, as shapes and derives are. The runtime uses the same lookup, and both start from the namespace the read is written in.
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -31,7 +31,7 @@ Indexes the namespace-level `data` declarations (#339) and resolves the `data <n
 
 - **Signature:** `(*Index).LookupData(from: *Namespace, ref: *ast.FQN) -> (*Data, error)`
   - **Behavior:** A bare name resolves in `from` only, never in a parent. A qualified name resolves in the namespace it names, which must export the declaration unless it is `from`.
-  - **Exceptions:** `data '<name>' not found at <span>`; `data '<name>' not exported at <span>`. Both wrap `xerr.ErrIndex`.
+  - **Exceptions:** `data '<name>' not found at <span>`, with a hint about parentheses when the first segment is itself a declaration (`data total / n`); `data '<name>' not exported at <span>`. Both wrap `xerr.ErrIndex`.
 
 - **Signature:** `(*Index).DataReads(ctx) -> ([]DataRead, error)`
   - **Behavior:** Every read in source order, with the policy or derive it is written in and the let whose whole value it is. All unresolved reads are reported together.

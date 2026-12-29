@@ -210,7 +210,7 @@ func walkDeriveExprSeen(idx *Index, d *Derive, e ast.Expression, scope map[strin
 	case *ast.DataExpression:
 		// Allowed, as in the runtime's evalData: the value cannot change
 		// during a decision, so reading it keeps the derive deterministic.
-		// checkDataReads resolves the name.
+		// checkData resolves the name.
 		return nil
 	case *ast.CallExpression:
 		return checkDeriveCall(idx, d, n, scope, seen)

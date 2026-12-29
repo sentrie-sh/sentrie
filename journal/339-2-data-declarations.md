@@ -20,3 +20,8 @@
 - Provisional: `exec`, `bench` and `serve` refuse a pack with a declaration that has no default. The next branch lets `serve` start and reads `unknown` instead. `validate` and `pack describe` accept the pack.
 - Static kinds come from the declared type, no longer from the bundled value: a deployment may supply another value.
 - `pack describe` keeps its document version. The nullable `fqn` and `target` are always set now; they stay nullable because #348 to #350 build on those fields.
+
+### 13:52 - Review round 1
+- A read now resolves where it is written. A lambda that reached another policy inside a list, through a decision import, resolved `data` in the importing policy's namespace, so one namespace's code read another's unexported data.
+- Correction of the first bullet above: the parser accepts a list or an argument list without its commas, so `[data x]` changes from two elements to one read. The grammar requires the comma, so this stays a documented break.
+- The default file is opened by its cleaned path, the key it is stored under. `data total / n` hints at the parentheses. A pipeline that repeats its input lists a read once.

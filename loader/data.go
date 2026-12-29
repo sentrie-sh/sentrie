@@ -58,7 +58,7 @@ func loadDataDefaults(ctx context.Context, p *pack.PackFile, programs []*ast.Pro
 		if _, ok := p.DataValues[file]; ok {
 			continue
 		}
-		v, err := readDataFile(root, d.Default.Value)
+		v, err := readDataFile(root, file)
 		if err != nil {
 			return fmt.Errorf("default %q of data '%s' at %s: %w", d.Default.Value, d.Name, d.Default.Span(), err)
 		}

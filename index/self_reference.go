@@ -19,7 +19,7 @@ import (
 // edges cannot be trusted: a block let, lambda parameter or fact with the
 // rule's name would read as a self-reference. This check resolves each
 // identifier the way the runtime's evalIdent does instead: a lambda parameter
-// of any enclosing lambda, then pack data and facts, then the nearest let
+// of any enclosing lambda, then facts, then the nearest let
 // (block lets inside out, then the policy's), then a rule. A self-reference is
 // an identifier that resolves to the rule or let whose value it is in, except
 // a let whose name is bound anywhere else in the policy, which the runtime may

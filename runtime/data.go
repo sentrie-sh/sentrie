@@ -47,14 +47,17 @@ func (e *executorImpl) loadData(ctx context.Context) error {
 
 // evalData evaluates `data <name>`. It is allowed in a derive body
 // (ec.evalDerive), as in index.walkDeriveExprSeen: the value is the same for
-// the whole decision, so the derive stays deterministic. There the name
-// resolves in the derive's own namespace, as its shapes do.
+// the whole decision, so the derive stays deterministic.
+//
+// The name resolves where the read is written: in the derive's namespace inside
+// a derive body, else in that of ec's policy. p is the policy being evaluated,
+// which is another one when a lambda came through a decision import.
 func evalData(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *index.Policy, t *ast.DataExpression) (box.Value, *trace.Node, error) {
 	_, n, done := trace.New(ctx, t, "data", map[string]any{"name": t.Name.String()})
 	defer done()
 
 	var ns *index.Namespace
-	if scope := typeCheckScope(ec, p); scope != nil {
+	if scope := typeCheckScope(ec, ec.policy); scope != nil {
 		ns = scope.Namespace
 	}
 	d, err := exec.index.LookupData(ns, t.Name)

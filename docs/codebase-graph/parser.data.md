@@ -35,5 +35,5 @@ Parses the namespace-level declaration `data <ident> [':' <type>] ['default' <st
 ## 4. Operational Context & Gotchas
 - **Statefulness:** Stateless.
 - **Dependencies Risk:**
-  - **Contextual, not reserved.** Two adjacent identifiers were always a parse error, in an expression and at the head of a statement, so claiming them changes no valid program.
+  - **Contextual, not reserved.** The grammar never puts two identifiers side by side, so claiming them changes no program it accepts. The parser is looser: it takes a list or an argument list without its commas, so `[data x]` was two elements and is now one read.
   - **Nothing here resolves the name.** That is [[index.data]].

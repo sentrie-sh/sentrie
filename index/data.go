@@ -91,6 +91,9 @@ func (idx *Index) LookupData(from *Namespace, ref *ast.FQN) (*Data, error) {
 		target = idx.Namespaces[ref.Parent().String()]
 	}
 	if target == nil || target.Data[name] == nil {
+		if first := ref.Parts[0]; from != nil && len(ref.Parts) > 1 && from.Data[first] != nil {
+			return nil, fmt.Errorf("data '%s' not found at %s (to divide, write '(data %s) / ...'): %w", ref, ref.Span(), first, xerr.ErrIndex)
+		}
 		return nil, fmt.Errorf("data '%s' not found at %s: %w", ref, ref.Span(), xerr.ErrIndex)
 	}
 	d := target.Data[name]
@@ -138,6 +141,7 @@ func (idx *Index) DataReads(ctx context.Context) ([]DataRead, error) {
 
 	var reads []DataRead
 	var errs []siteError
+	seen := map[*ast.DataExpression]bool{} // a pipeline repeats its input per `#`
 	err := idx.forEachScopedExpr(ctx, func(k *kindCheckCtx, e ast.Expression) {
 		switch n := e.(type) {
 		case *ast.BlockExpression:
@@ -147,6 +151,10 @@ func (idx *Index) DataReads(ctx context.Context) ([]DataRead, error) {
 				}
 			}
 		case *ast.DataExpression:
+			if seen[n] {
+				return
+			}
+			seen[n] = true
 			d, err := idx.LookupData(k.shapeNamespace(), n.Name)
 			if err != nil {
 				errs = append(errs, siteError{at: n.Span(), err: err})
