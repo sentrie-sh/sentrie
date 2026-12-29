@@ -1,0 +1,39 @@
+-- SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+-- SPDX-License-Identifier: Apache-2.0
+
+namespace acme/authz
+
+shape Role {
+  grants: list[string]
+}
+
+data roles: dict[Role]
+
+data limit: number max_age "30m"
+
+data flags max_age "1h30m"
+
+export data roles
+
+derive can = (role: string, action: string): boolean => { yield action in data roles[role].grants }
+
+policy reads {
+  -- `data` and `max_age` stay usable as names
+  fact data: string
+  fact max_age?: number default 1
+
+  let table: dict[Role] = data roles
+  let qualified = data acme/authz/roles
+  let half = (data limit) / 2
+  let share = (data limit) / max_age
+
+  rule allow = {
+    let flags = data flags
+    yield can(data, "write") and data flags is defined and flags.beta == true
+  }
+  rule admin = data roles.admin.grants[0] == "all" or data in table
+
+  export decision of allow
+    attach half as half
+  export decision of admin
+}

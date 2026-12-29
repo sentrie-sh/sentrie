@@ -114,7 +114,7 @@ type selfRefWalk struct {
 }
 
 // selfRefPolicyBinders is every name a policy binds outside its policy lets,
-// rules, facts and data: each block let declaration, and each lambda
+// rules and facts: each block let declaration, and each lambda
 // parameter name.
 type selfRefPolicyBinders struct {
 	blockLets map[string]map[*ast.VarDeclaration]struct{}
@@ -157,17 +157,14 @@ func (idx *Index) selfRefBinders(ctx context.Context) (map[*Policy]*selfRefPolic
 
 // resolve returns what name refers to at a site with the given scope: a
 // *ast.VarDeclaration for a let, a *Rule for a rule, or nil for anything
-// else (a parameter, pack data, a fact, a derive, or nothing). The order is
+// else (a parameter, a fact, a derive, or nothing). The order is
 // evalIdent's: locals (parameters) first, across the whole scope chain, then
-// data and facts, then lets nearest first, then rules.
+// facts, then lets nearest first, then rules.
 func (w *selfRefWalk) resolve(name string, scope *selfRefFrame) any {
 	for f := scope; f != nil; f = f.parent {
 		if _, ok := f.params[name]; ok {
 			return nil
 		}
-	}
-	if _, ok := w.policy.Data[name]; ok {
-		return nil
 	}
 	if _, ok := w.policy.Facts[name]; ok {
 		return nil
@@ -191,7 +188,7 @@ func (w *selfRefWalk) resolve(name string, scope *selfRefFrame) any {
 
 // boundElsewhere reports whether name, the name of the let vd whose value
 // reads it, is bound anywhere else in the policy: another block let or policy
-// let, a lambda parameter, a rule, a fact or pack data.
+// let, a lambda parameter, a rule or a fact.
 //
 // evalIdent reads a cached local (ExecutionContext.GetLocal, across every
 // ancestor context) before it looks a let up, and an evaluated let or rule is
@@ -223,10 +220,7 @@ func (w *selfRefWalk) boundElsewhere(name string, vd *ast.VarDeclaration) bool {
 	if _, ok := w.policy.Rules[name]; ok {
 		return true
 	}
-	if _, ok := w.policy.Facts[name]; ok {
-		return true
-	}
-	_, ok := w.policy.Data[name]
+	_, ok := w.policy.Facts[name]
 	return ok
 }
 

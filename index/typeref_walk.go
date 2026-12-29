@@ -25,7 +25,7 @@ type typeRefVisitor func(site typeRefSite, t ast.TypeRef)
 
 // forEachTypeRef visits every type ref the index holds: facts, policy lets,
 // declared rule types, shape aliases and fields (once per statement), derive parameter and return
-// types, and inside expressions block lets, lambda parameter and return types,
+// types, data declarations, and inside expressions block lets, lambda parameter and return types,
 // casts and `x is T`. Each top-level type ref is expanded by
 // forEachNestedTypeRef, so a visitor sees list and set element, dict value and
 // record field types too, and never a nullable wrapper.
@@ -68,6 +68,9 @@ func (idx *Index) forEachTypeRef(ctx context.Context, visit typeRefVisitor) erro
 	for _, ns := range idx.Namespaces {
 		for _, s := range ns.Shapes {
 			shape(s)
+		}
+		for _, d := range ns.Data {
+			each(typeRefSite{ns: ns}, d.Statement.Type)
 		}
 		for _, policy := range ns.Policies {
 			for _, s := range policy.Shapes {

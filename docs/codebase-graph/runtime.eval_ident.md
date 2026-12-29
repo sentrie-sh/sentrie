@@ -22,7 +22,6 @@ Resolves a bare identifier through a fixed precedence chain - local, fact, let, 
 | `runtime.eval_ident` | `CALLS` | [[runtime.eval_call]] | Reuses `lookupDeriveByIdentifier` for the derive-as-value case. |
 | `runtime.eval_ident` | `CALLS` | [[runtime.callable]] | Boxes a derive as a `deriveCallable` for higher-order use. |
 | `runtime.eval_ident` | `READS_FROM` | [[index]] | Reads `Policy.Facts` (for the derive error message and to resolve an omitted optional fact as `Undefined`) and `Policy.Rules`. |
-| `runtime.eval_ident` | `CALLS` | [[runtime.pack_data]] | `packDataValue` for a `data` alias. |
 | [[runtime.eval]] | `CALLS` | [[runtime.eval_ident]] | All `ast.Identifier` nodes dispatch here. |
 | [[runtime.eval_call]] | `CALLS` | [[runtime.eval_ident]] | A call whose callee names a value binding evaluates it here first (#161). |
 
@@ -32,13 +31,12 @@ Resolves a bare identifier through a fixed precedence chain - local, fact, let, 
   - **Behavior:** Resolves in strict order:
     1. **Local** - an already-evaluated value, including lambda and derive parameters.
     2. **Derive fact guard** - inside a derive, a name matching a policy fact is refused with a targeted message rather than falling through.
-    3. **Pack data** - a `data` alias of the policy returns the value loaded at pack load ([[runtime.pack_data]]); inside a derive it is refused explicitly with `pack data is not available inside a derive`, mirroring [[index.derive_purity]].
-    4. **Fact** - resolved at the root context. A declared optional fact the caller omitted, with no default, is never injected and resolves to `Undefined` instead of falling through, so [[runtime.eval_is]] guards and field chains on it degrade like a missing field.
-    5. **Let** - pushed onto the recursion stack, evaluated, type-validated if annotated and the value is not `undefined` (an undefined value passes through as it does for an untyped let, [#148](https://github.com/sentrie-sh/sentrie/issues/148)) (shapes resolve in `typeCheckScope`: the derive's scope inside a derive body, [#271](https://github.com/sentrie-sh/sentrie/issues/271)), bound through `bindTypedValue` in [[runtime.typeref_set]] (a `bool`/`trinary` let bound to an import holds its state, via `bindTruthValue` in [[runtime.typeref_trinary]], and a list bound to `set[T]` becomes a set), then cached via `SetLocal`.
-    6. **Rule** - outside a derive only; executes the rule and caches its **decision value**.
-    7. **Derive** - boxed as a callable so it can be passed to higher-order builtins.
+    3. **Fact** - resolved at the root context. A declared optional fact the caller omitted, with no default, is never injected and resolves to `Undefined` instead of falling through, so [[runtime.eval_is]] guards and field chains on it degrade like a missing field.
+    4. **Let** - pushed onto the recursion stack, evaluated, type-validated if annotated and the value is not `undefined` (an undefined value passes through as it does for an untyped let, [#148](https://github.com/sentrie-sh/sentrie/issues/148)) (shapes resolve in `typeCheckScope`: the derive's scope inside a derive body, [#271](https://github.com/sentrie-sh/sentrie/issues/271)), bound through `bindTypedValue` in [[runtime.typeref_set]] (a `bool`/`trinary` let bound to an import holds its state, via `bindTruthValue` in [[runtime.typeref_trinary]], and a list bound to `set[T]` becomes a set), then cached via `SetLocal`.
+    5. **Rule** - outside a derive only; executes the rule and caches its **decision value**.
+    6. **Derive** - boxed as a callable so it can be passed to higher-order builtins.
   - **Side Effects:** Evaluates let initializers; executes rules; writes locals; mutates the recursion stack.
-  - **Exceptions:** `facts are not available inside a derive (%q)`; `pack data is not available inside a derive (%q)`; `pack data %q is not loaded`; `xerr.ErrInfiniteRecursion` from the let guard; `invalid value for let declaration %s`; `identifier not found: %s`.
+  - **Exceptions:** `facts are not available inside a derive (%q)`; `xerr.ErrInfiniteRecursion` from the let guard; `invalid value for let declaration %s`; `identifier not found: %s`.
 
 ## 4. Operational Context & Gotchas
 - **Statefulness:** Stateless itself, but it **mutates the execution context** as a cache - the first read of a let or rule changes the context for every later read.

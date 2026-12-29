@@ -30,6 +30,9 @@ func parseTrinaryLiteral(ctx context.Context, p *Parser) ast.Expression {
 }
 
 func parseIdentifier(ctx context.Context, p *Parser) ast.Expression {
+	if isWord(p.head(), dataKeyword) && p.peek().IsOfKind(tokens.Ident) {
+		return parseDataExpression(ctx, p)
+	}
 	token := p.advance()
 	return ast.NewIdentifier(token.Value, token.Range)
 }

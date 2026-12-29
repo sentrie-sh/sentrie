@@ -16,6 +16,8 @@ import (
 	"github.com/sentrie-sh/sentrie/parser"
 )
 
+// LoadPrograms parses every .sentrie file under the pack root and reads the
+// default files its data declarations name into packFile.DataValues.
 func LoadPrograms(ctx context.Context, packFile *pack.PackFile) ([]*ast.Program, error) {
 	// walk the directory tree - starting from root
 	// if we find a .sentrie file, we load it
@@ -55,5 +57,8 @@ func LoadPrograms(ctx context.Context, packFile *pack.PackFile) ([]*ast.Program,
 		return nil
 	})
 
-	return programs, err
+	if err != nil {
+		return programs, err
+	}
+	return programs, loadDataDefaults(ctx, packFile, programs)
 }

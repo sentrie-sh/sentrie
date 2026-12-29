@@ -76,11 +76,13 @@ func LoadPack(ctx context.Context, root string) (_ *pack.PackFile, e error) {
 		"engine":      true,
 		"permissions": true,
 		"metadata":    true,
-		"data":        true,
+	}
+	if _, ok := rawData["data"]; ok {
+		return nil, errors.New("the '[data]' table is no longer supported: declare each entry in a namespace, such as 'data roles default \"data/roles.json\"', and read it with 'data roles'")
 	}
 	for key := range rawData {
 		if !allowedKeys[key] {
-			return nil, fmt.Errorf("unknown top-level table '[%s]'. Allowed tables are: schema, pack, engine, permissions, metadata, data", key)
+			return nil, fmt.Errorf("unknown top-level table '[%s]'. Allowed tables are: schema, pack, engine, permissions, metadata", key)
 		}
 	}
 
@@ -123,12 +125,6 @@ func LoadPack(ctx context.Context, root string) (_ *pack.PackFile, e error) {
 	}
 
 	p.Location = filepath.Dir(packPath)
-
-	// Static data is read once here, at pack load, so a missing, escaping or
-	// malformed file fails the load rather than a later evaluation.
-	if err := loadPackData(ctx, &p); err != nil {
-		return nil, fmt.Errorf("load pack data: %w", err)
-	}
 
 	return &p, nil
 }

@@ -1,0 +1,4 @@
+{
+  "admin": { "grants": ["read", "write"] },
+  "viewer": { "grants": ["read"] }
+}

@@ -9,3 +9,14 @@
 - Decision by the user: the clauses trail the type, both optional: `data flags: Flags default "data/flags.json" max_age "30m"`.
 - Decision: another namespace reads an exported declaration by its full name, `data acme/authz/roles`. The issue says "export and `use`, the same as shapes and derives", but shapes and derives are read by full name after an export. `use` only imports modules.
 - Decision: a bundled default never goes stale. It is a file in the pack, so it has no time of delivery to measure `max_age` from.
+
+### 13:46 - Implement declarations and reads
+- `data` and `max_age` are contextual words. Two adjacent identifiers were always a parse error, so no valid program changes meaning.
+- A `/` after `data <name>` extends the name when an identifier follows, as in a slash-qualified derive call. `(data total) / n` divides, and `fmt` keeps the parentheses.
+- A bare name resolves only in the namespace it is written in, never in a parent, as shapes and derives do. An unexported declaration may be read by its full name inside its own namespace.
+- The loader reads default files in `LoadPrograms`, since only the parsed programs name them. `PackFile.DataValues` is keyed by path, so a file two declarations share is read once.
+- A default is checked and bound to its type in the declaration's own scope, so `set[T]` data from a JSON array is a set. #169 did not bind it.
+- Derives may read data now, with an explicit allow in `evalData` and in `walkDeriveExprSeen`. #169 refused it because its declarations belonged to a policy.
+- Provisional: `exec`, `bench` and `serve` refuse a pack with a declaration that has no default. The next branch lets `serve` start and reads `unknown` instead. `validate` and `pack describe` accept the pack.
+- Static kinds come from the declared type, no longer from the bundled value: a deployment may supply another value.
+- `pack describe` keeps its document version. The nullable `fqn` and `target` are always set now; they stay nullable because #348 to #350 build on those fields.

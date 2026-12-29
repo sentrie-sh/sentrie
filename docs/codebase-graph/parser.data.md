@@ -3,35 +3,37 @@ id: parser.data
 type: Function / Endpoint
 language: Go
 file_path: parser/data.go
-tags: declaration, pack-data, static-data, contextual-keyword
+tags: declaration, expression, pack-data, contextual-keyword
 ---
 
-# Node: parser.parseDataStatement (Pack Data Declaration)
+# Node: parser.parseDataStatement / parseDataExpression (Data Syntax)
 
 ## 1. Architectural Role & Intent
-Parses `data <ident> [':' <type>] ['as' <ident>]`, the policy-scoped declaration that reads one entry of the pack manifest's `[data]` table (#169). It is the syntax half of static reference data: the declaration makes a policy's dependency on pack data explicit, and the optional type is the shape the loaded value is checked against. `data` is a **contextual keyword**, recognised only at the head of a policy statement, so it is not added to the lexer and every other use of `data` as an identifier keeps working.
+Parses the namespace-level declaration `data <ident> [':' <type>] ['default' <string>] ['max_age' <string>]`, its export `export data <ident>`, and the expression `data <name>` that reads one (#339). `data` and `max_age` are **contextual words**, not lexer keywords, so facts, lets, fields and parameters may still use them as names.
 
 ## 2. Graph Edges (Strict Relational Data)
 
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | `parser.data` | `CALLS` | [[parser.typeref]] | Parses the optional declared type. |
-| `parser.data` | `CALLS` | [[parser.parser]] | Uses `advance`, `advanceExpected`, `canExpect`, `errorf`. |
-| `parser.data` | `CALLS` | [[ast]] | Emits `ast.NewDataStatement(name, type, alias, span)`; `Type` is nil when omitted. |
-| [[parser.policy]] | `CALLS` | [[parser.data]] | `parsePolicyStatement` dispatches here when the head is the identifier `data`, before the token-kind table. |
-| [[index.policy]] | `DEPENDS_ON` | [[parser.data]] | Indexes each declaration under its alias in `Policy.Data`. |
+| `parser.data` | `CALLS` | [[parser.parser]] | Uses `advance`, `advanceExpected`, `peek`, `errorf`. |
+| `parser.data` | `CALLS` | [[ast]] | Emits `DataStatement`, `ExportDataStatement` and `DataExpression`. |
+| [[parser.statement]] | `CALLS` | [[parser.data]] | `parseStatement` dispatches here when the head is the word `data`. |
+| [[parser.export_shape]] | `CALLS` | [[parser.data]] | `export data`. |
+| [[parser.primary]] | `CALLS` | [[parser.data]] | `parseIdentifier` dispatches here when an identifier follows the word `data`. |
+| [[parser.policy]] | `CALLS` | [[parser.data]] | Rejects the policy-level declaration of #169 with a pointer to the new form. |
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `parseDataStatement(ctx: context.Context, p: *Parser) -> ast.Statement`
-  - **Behavior:** Consumes the `data` identifier and the entry name, then an optional `: <type>` and an optional `as <ident>` (the alias defaults to the name). The span is extended after each clause.
-  - **Side Effects:** Consumes tokens; may record errors.
-  - **Exceptions:** Returns `nil` for a missing name, a failed type reference, or a missing alias after `as`.
+- **Signature:** `parseDataStatement(ctx, p) -> ast.Statement`
+  - **Behavior:** The clauses are optional and come in one order, `default` then `max_age`. Each takes a string.
+  - **Exceptions:** Returns `nil` for a missing name, a failed type, a clause without a string, or `default` after `max_age`.
+
+- **Signature:** `parseDataExpression(ctx, p) -> ast.Expression`
+  - **Behavior:** Reads `/` as part of the name when an identifier or a name-only keyword follows it. `data total / n` therefore names `total/n`, and dividing by a name needs `(data total) / n`; `data total / 2` divides. [[format]] prints the parentheses.
 
 ## 4. Operational Context & Gotchas
 - **Statefulness:** Stateless.
-- **Performance/Scale Notes:** Nothing notable.
 - **Dependencies Risk:**
-  - **Contextual, not reserved.** A bare identifier at the head of a policy statement was always a parse error, so claiming `data` there changes no valid program. Making `data` a lexer keyword instead would break every fact, let, field and parameter named `data`.
-  - **Names that are keywords cannot be declared.** The entry name must lex as an identifier; the loader rejects keyword-named `[data]` entries for that reason.
-  - **Nothing here checks the manifest.** Whether the name exists in `[data]` is decided by [[index.pack_data]].
+  - **Contextual, not reserved.** Two adjacent identifiers were always a parse error, in an expression and at the head of a statement, so claiming them changes no valid program.
+  - **Nothing here resolves the name.** That is [[index.data]].

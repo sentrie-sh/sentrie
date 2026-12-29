@@ -26,7 +26,7 @@ Reports every identifier, evaluated as a value, that names nothing at its site, 
 ## 3. Interface Contracts & Public Surface
 
 - **Signature:** `(*Index).checkIdentifiers(ctx) -> error`
-  - **Behavior:** Defined means a lambda parameter or block let in scope, pack data, a fact (by alias), a policy let, a rule, or a visible derive (policy, then namespace). The callee of a call is skipped whole: `getTarget` never evaluates it, an identifier callee is [[index.call_check]]'s, and `alias.fn` names a `use` module alias. Derive bodies are skipped: [[index.derive_purity]] already rejects every name they cannot read. A name bound by any lambda parameter or block let anywhere in the same policy is never reported (see below).
+  - **Behavior:** Defined means a lambda parameter or block let in scope, a fact (by alias), a policy let, a rule, or a visible derive (policy, then namespace). The callee of a call is skipped whole: `getTarget` never evaluates it, an identifier callee is [[index.call_check]]'s, and `alias.fn` names a `use` module alias. Derive bodies are skipped: [[index.derive_purity]] already rejects every name they cannot read. A name bound by any lambda parameter or block let anywhere in the same policy is never reported (see below).
   - **Side Effects:** None.
   - **Exceptions:** Joined, in source order, one per identifier at its span: `identifier '<name>' not found at <span>: it is not a parameter, let, fact, data, rule or derive in scope: index error`. The middle names the fix when the name is a `use` alias (`is a module alias, not a value`), a name imported from a module (`must be called as alias.name(...)`) or a builtin (`is a builtin, not a value`). `validation cancelled` on context cancellation.
 

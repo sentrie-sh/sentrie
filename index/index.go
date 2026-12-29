@@ -135,6 +135,16 @@ func (idx *Index) AddProgram(ctx context.Context, astProgram *ast.Program) error
 				return err
 			}
 
+		case *ast.DataStatement:
+			if err := ns.addData(s); err != nil {
+				return err
+			}
+
+		case *ast.ExportDataStatement:
+			if err := ns.addDataExport(s); err != nil {
+				return err
+			}
+
 		default:
 			return fmt.Errorf("unsupported top-level statement %T at %s", stmt, stmt.Span())
 		}

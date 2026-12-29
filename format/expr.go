@@ -154,6 +154,8 @@ func (p *printer) expr(e ast.Expression) {
 	switch n := e.(type) {
 	case *ast.Identifier:
 		p.write(n.Value)
+	case *ast.DataExpression:
+		p.write(n.String())
 	case *ast.IntegerLiteral:
 		p.write(strconv.FormatInt(n.Value, 10))
 	case *ast.FloatLiteral:
@@ -276,7 +278,12 @@ func (p *printer) infix(n *ast.InfixExpression) {
 		p.fail("cannot print operator %q at %s", n.Operator, n.Span())
 		return
 	}
-	p.sub(n.Left, pr, false)
+	if n.Operator == "/" && endsInDataRead(n.Left) {
+		// The parser would read `data a / b` as the name `a/b`.
+		p.group(n.Left)
+	} else {
+		p.sub(n.Left, pr, false)
+	}
 	p.write(" " + n.Operator)
 	opLine := n.Span().From.Line
 	if startLine(n.Right) > opLine || (endLine(n.Left) < opLine && !p.endsInNewline(n.Left)) {
@@ -693,6 +700,22 @@ func (p *printer) endsInNewline(e ast.Expression) bool {
 		return p.endsInNewline(n.Wrap)
 	case *ast.IsExpression:
 		return n.Type == nil && n.Right != nil && p.endsInNewline(n.Right)
+	}
+	return false
+}
+
+// endsInDataRead reports whether e prints ending in `data <name>`, so that a
+// `/` after it would extend the name.
+func endsInDataRead(e ast.Expression) bool {
+	switch n := e.(type) {
+	case *ast.DataExpression:
+		return true
+	case *ast.InfixExpression:
+		return endsInDataRead(n.Right)
+	case *ast.UnaryExpression:
+		return endsInDataRead(n.Right)
+	case *ast.PrecedingCommentExpression:
+		return endsInDataRead(n.Wrap)
 	}
 	return false
 }

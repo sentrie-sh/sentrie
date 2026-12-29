@@ -360,6 +360,20 @@ func (p *printer) stmt(s ast.Statement) {
 		p.write("export derive " + n.Name)
 	case *ast.ShapeExportStatement:
 		p.write("export shape " + n.Name)
+	case *ast.DataStatement:
+		p.write("data " + n.Name)
+		if n.Type != nil {
+			p.write(": ")
+			p.typeRef(n.Type)
+		}
+		if n.Default != nil {
+			p.write(" default " + quote(n.Default.Value))
+		}
+		if n.MaxAge != nil {
+			p.write(" max_age " + quote(n.MaxAge.Value))
+		}
+	case *ast.ExportDataStatement:
+		p.write("export data " + n.Name)
 	default:
 		p.fail("cannot print statement %T at %s", s, s.Span())
 	}

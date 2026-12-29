@@ -185,7 +185,7 @@ func scanLambdasOutsideCalls(e ast.Expression, underCall bool) error {
 	case *ast.PrecedingCommentExpression:
 		return scanLambdasOutsideCalls(n.Wrap, underCall)
 	case *ast.Identifier, *ast.IntegerLiteral, *ast.FloatLiteral, *ast.StringLiteral,
-		*ast.NullLiteral, *ast.TrinaryLiteral, *ast.PipelineHoleExpression:
+		*ast.NullLiteral, *ast.TrinaryLiteral, *ast.PipelineHoleExpression, *ast.DataExpression:
 		return nil
 	default:
 		return fmt.Errorf("derive purity: unsupported expression in yield scan %T", e)
@@ -207,6 +207,11 @@ func walkDeriveExprSeen(idx *Index, d *Derive, e ast.Expression, scope map[strin
 	switch n := e.(type) {
 	case *ast.Identifier:
 		return checkDeriveIdentifier(d, n.Value, scope)
+	case *ast.DataExpression:
+		// Allowed, as in the runtime's evalData: the value cannot change
+		// during a decision, so reading it keeps the derive deterministic.
+		// checkDataReads resolves the name.
+		return nil
 	case *ast.CallExpression:
 		return checkDeriveCall(idx, d, n, scope, seen)
 	case *ast.LambdaExpression:
@@ -241,13 +246,6 @@ func checkDeriveIdentifier(d *Derive, name string, scope map[string]deriveBindin
 		if d.Policy.Facts != nil {
 			if _, ok := d.Policy.Facts[name]; ok {
 				return fmt.Errorf("facts are not available inside a derive (%q)", name)
-			}
-		}
-		// Mirrors the runtime guard in evalIdent: pack data is policy-scoped,
-		// so a derive receives it only as an argument.
-		if d.Policy.Data != nil {
-			if _, ok := d.Policy.Data[name]; ok {
-				return fmt.Errorf("pack data is not available inside a derive (%q); pass it as an argument", name)
 			}
 		}
 		if d.Policy.Rules != nil {

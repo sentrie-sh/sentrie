@@ -52,7 +52,7 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **Exceptions:** The constraint mismatch error.
 
 - **Signature:** `validatePack(ctx, stderr, location, grant, skipEngineCheck) -> (*index.Index, error)`
-  - **Behavior:** The whole `validate` pipeline: load, engine check, index, `Validate`, then `newGrantedExecutor`, which also checks each `[data]` value against its declared types. `validate` and `pack describe` both call it, so a pack that one rejects the other rejects too. With a nil `grant` no use is checked and no TypeScript is compiled.
+  - **Behavior:** The whole `validate` pipeline: load, engine check, index, `Validate`, then `newGrantedExecutor`, which also checks each data default against its declared type. `validate` and `pack describe` both call it, so a pack that one rejects the other rejects too. With a nil `grant` no use is checked and no TypeScript is compiled.
   - **Side Effects:** Reads the pack; writes warnings to `stderr`.
   - **Exceptions:** The first failing check.
 

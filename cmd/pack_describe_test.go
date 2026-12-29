@@ -335,7 +335,7 @@ func (s *CmdTestSuite) TestPackDescribeRejectsASourceOutsideThePackRoot() {
 	idx, err := validatePack(s.T().Context(), io.Discard, describeFixture, nil, false)
 	s.Require().NoError(err)
 	idx.Pack.Location = "not/absolute"
-	_, err = describePack(idx)
+	_, err = describePack(s.T().Context(), idx)
 	s.ErrorContains(err, "is not under the pack root")
 }
 
