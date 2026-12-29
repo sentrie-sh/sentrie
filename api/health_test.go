@@ -127,7 +127,7 @@ func (s *APITestSuite) TestDeepHealthHealthyPack() {
 	s.Equal([]any{}, body["errors"], "errors is an empty array, not null")
 
 	comps := body["components"].(map[string]any)
-	s.ElementsMatch([]string{"index", "executor", "js_runtime", "pack"}, keysOf(comps),
+	s.ElementsMatch([]string{"index", "executor", "js_runtime", "pack", "data"}, keysOf(comps),
 		"only components the process can observe")
 
 	idx := comps["index"].(map[string]any)

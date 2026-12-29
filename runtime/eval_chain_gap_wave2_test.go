@@ -229,6 +229,7 @@ func (s *RuntimeTestSuite) TestImportDecisionSuccessWithWithInjection() {
 	idx := index.CreateIndex()
 	exec := &executorImpl{
 		index: idx,
+		data:  &DataStore{},
 	}
 
 	nsFQN := ast.NewFQN([]string{"test", "ns"}, stubRange())

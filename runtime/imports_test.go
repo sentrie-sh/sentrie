@@ -68,7 +68,7 @@ func (s *RuntimeTestSuite) TestImportDecisionResolvePolicyFailure() {
 
 	idx := index.CreateIndex()
 	idx.Pack = &pack.PackFile{}
-	exec := &executorImpl{index: idx}
+	exec := &executorImpl{index: idx, data: &DataStore{}}
 
 	ec := NewExecutionContext(newEvalTestPolicy(), exec)
 	val, _, err := ImportDecision(s.T().Context(), exec, ec, newEvalTestPolicy(), imp)
@@ -114,7 +114,7 @@ func (s *RuntimeTestSuite) TestDecisionOfImportEnvelopeReportsImportedValue() {
 func (s *RuntimeTestSuite) TestImportDecisionMissingRequiredFactReturnsError() {
 	ctx := s.T().Context()
 	idx := index.CreateIndex()
-	exec := &executorImpl{index: idx}
+	exec := &executorImpl{index: idx, data: &DataStore{}}
 
 	nsFQN := ast.NewFQN([]string{"test", "ns"}, stubRange())
 	ns := &index.Namespace{
@@ -184,7 +184,7 @@ func (s *RuntimeTestSuite) TestImportDecisionMissingRequiredFactReturnsError() {
 func (s *RuntimeTestSuite) TestImportDecisionUnknownWithFactReturnsError() {
 	ctx := s.T().Context()
 	idx := index.CreateIndex()
-	exec := &executorImpl{index: idx}
+	exec := &executorImpl{index: idx, data: &DataStore{}}
 
 	nsFQN := ast.NewFQN([]string{"test", "ns"}, stubRange())
 	ns := &index.Namespace{

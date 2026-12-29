@@ -4,6 +4,8 @@
 package loader
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -195,4 +197,19 @@ func (s *LoaderTestSuite) TestLoadDataDefaults_OpensTheCleanedPath() {
 	}
 	_, err := s.loadData(dir)
 	s.Require().ErrorContains(err, "escapes")
+}
+
+// The version of a default is the SHA-256 of the bytes of its file.
+func (s *LoaderTestSuite) TestLoadDataDefaults_DigestsEachFile() {
+	p, err := s.loadData(s.writeDataPack(map[string]string{
+		"data/a.json": `{"k": 1}`,
+		"b.json":      `{"k":1}`,
+		"a.sentrie": "namespace a\ndata one default \"data/a.json\"\ndata again default \"./data/a.json\"\n" +
+			"data other default \"b.json\"\ndata unbacked\n",
+	}))
+	s.Require().NoError(err)
+	s.Equal(map[string]string{
+		"data/a.json": fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(`{"k": 1}`))),
+		"b.json":      fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(`{"k":1}`))),
+	}, p.DataDigests, "the same value in different bytes is a different version")
 }
