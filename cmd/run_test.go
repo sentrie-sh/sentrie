@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,6 +96,9 @@ func (s *CmdTestSuite) TestARunfileInThePackIsNotPickedUp() {
 	for name, run := range s.evaluators(".") {
 		s.Require().ErrorIs(run(), xerr.ErrNotGranted, name)
 	}
+	// validate without a runfile checks no grant; picking this one up would.
+	s.Require().NoError(os.WriteFile("sentrie.run.toml", []byte("[capabilities]\n"), 0o600))
+	s.Require().NoError(runValidateCLI(s.T().Context(), []string{"--pack-location", "."}))
 }
 
 func (s *CmdTestSuite) TestRunFlagWinsOverTheEnvironment() {
@@ -140,6 +145,52 @@ func (s *CmdTestSuite) TestDevCapabilitiesGrantEverythingAndMarkTheTrace() {
 	mark, stderr = marked("--run", s.writeRunfile(grantCmdGrant))
 	s.Nil(mark)
 	s.NotContains(stderr, "dev-capabilities")
+}
+
+// --dev-capabilities widens what the runfile grants without replacing it: a
+// runfile named by SENTRIE_RUN must still load, and its deterministic_js holds.
+func (s *CmdTestSuite) TestDevCapabilitiesKeepTheRunfile() {
+	grant, err := resolveGrant(s.writeRunfile("deterministic_js = true"), true, io.Discard)
+	s.Require().NoError(err)
+	s.True(grant.AllowsBuiltin("count"))
+	s.True(grant.DeterministicJS())
+
+	s.T().Setenv(constants.EnvRun, s.writeRunfile("unknown = true"))
+	_, err = resolveGrant("", true, io.Discard)
+	s.Require().ErrorContains(err, `unknown key "unknown"`)
+}
+
+// serve answers decisions for a pack that needs a grant when a runfile or
+// --dev-capabilities gives one, and marks only the latter's traces.
+func (s *CmdTestSuite) TestServeEvaluatesUnderTheGrant() {
+	dir := s.writeTestPack(grantCmdPolicy)
+	for name, c := range map[string]struct {
+		args []string
+		mark any
+	}{
+		"runfile":          {[]string{"--run", s.writeRunfile(grantCmdGrant)}, nil},
+		"dev capabilities": {[]string{"--dev-capabilities"}, true},
+	} {
+		s.Run(name, func() {
+			sp := s.startServePack(dir, c.args...)
+			resp, err := http.Post("http://"+sp.addr+"/decision/com/ex/pol/ok", "application/json", strings.NewReader(`{}`))
+			s.Require().NoError(err)
+			defer func() { _ = resp.Body.Close() }()
+			body, err := io.ReadAll(resp.Body)
+			s.Require().NoError(err)
+			s.Require().Equal(http.StatusOK, resp.StatusCode, string(body))
+			var out struct {
+				Decisions []struct {
+					Trace struct {
+						Meta map[string]any `json:"meta"`
+					} `json:"trace"`
+				} `json:"decisions"`
+			}
+			s.Require().NoError(json.Unmarshal(body, &out), string(body))
+			s.Require().Len(out.Decisions, 1)
+			s.Equal(c.mark, out.Decisions[0].Trace.Meta["dev_capabilities"])
+		})
+	}
 }
 
 func (s *CmdTestSuite) TestValidateChecksTheGrantOnlyWithARunfile() {

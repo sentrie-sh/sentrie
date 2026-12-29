@@ -103,6 +103,47 @@ policy pol {
 	s.NoError(CheckModuleGrants(open))
 }
 
+// Under --dev-capabilities every rule a whole-policy run reports carries the
+// mark on its root trace node: one that decides, one that fails and one whose
+// decision is imported (#339).
+func (s *RuntimeTestSuite) TestDevCapabilitiesMarkEveryReportedRule() {
+	files := map[string]string{
+		"policy.sentrie": `namespace com/ex
+policy pol {
+  rule passes = { yield true }
+  rule fails = { yield 1 / 0 }
+  rule imported = import decision ok from com/ex/other
+  export decision of passes
+  export decision of fails
+  export decision of imported
+}
+policy other {
+  rule ok = { yield true }
+  export decision of ok
+}
+`,
+	}
+	for name, c := range map[string]struct {
+		grant *capabilities.Capabilities
+		mark  any
+	}{
+		"dev capabilities": {&capabilities.Capabilities{Unrestricted: true}, true},
+		"a real grant":     {&capabilities.Capabilities{}, nil},
+	} {
+		s.Run(name, func() {
+			exec := s.newTempPackExecutor(files, WithCapabilities(c.grant))
+			outputs, err := exec.ExecPolicy(s.T().Context(), "com/ex", "pol", nil)
+			s.Require().Error(err)
+			s.Require().Len(outputs, 3)
+			for _, out := range outputs {
+				s.Equal(out.RuleName == "fails", out.Error != nil, out.RuleName)
+				s.Require().NotNil(out.RuleNode, out.RuleName)
+				s.Equal(c.mark, out.RuleNode.Meta["dev_capabilities"], out.RuleName)
+			}
+		})
+	}
+}
+
 // With deterministic_js, Date.now inside module code reads the same pinned
 // execution clock as @sentrie/time.now (milliseconds against seconds, so the
 // check does not depend on the now() builtin's unit), and Math.random is
