@@ -1,0 +1,15 @@
+-- SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+-- SPDX-License-Identifier: Apache-2.0
+
+namespace acme/access
+
+policy audit {
+  fact subject: document
+  data roles
+
+  rule gate = import decision allow from gate
+    with who as subject
+    with region as "us"
+
+  export decision of gate
+}

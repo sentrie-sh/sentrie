@@ -1,0 +1,1049 @@
+{
+  "describe_version": 1,
+  "pack": {
+    "name": "example-pack",
+    "version": "1.2.3",
+    "description": "Organization policies across all teams",
+    "license": "MIT",
+    "repository": "https://github.com/my-org/org-policies",
+    "authors": {
+      "Alice Robinson": "alice@example.com",
+      "Bob Smith": "bob@example.com",
+      "John Doe": "john@example.com"
+    }
+  },
+  "engine": ">=0.0.5",
+  "permissions": {
+    "env": {
+      "declared": [
+        "AWS_PROFILE",
+        "AWS_REGION"
+      ],
+      "enforced": true
+    },
+    "fs_read": {
+      "declared": [
+        "./data/**",
+        "/etc/ssl/certs/**"
+      ],
+      "enforced": false
+    },
+    "net": {
+      "declared": [
+        "https://api.example.com",
+        "https://sts.amazonaws.com"
+      ],
+      "enforced": false
+    }
+  },
+  "metadata": {
+    "category": "enterprise",
+    "maturity": "stable",
+    "team": "platform"
+  },
+  "data": [],
+  "summary": {
+    "namespaces": 7,
+    "policies": 9,
+    "rules": 15,
+    "exported_decisions": 15,
+    "shapes": 5,
+    "derives": 0,
+    "facts": 9,
+    "data": 0
+  },
+  "namespaces": [
+    {
+      "name": "sh/sentrie/example",
+      "fqn": "sh/sentrie/example",
+      "location": {
+        "file": "minimal.sentrie",
+        "line": 4,
+        "column": 1
+      },
+      "files": [
+        "minimal.sentrie"
+      ],
+      "shapes": [
+        {
+          "name": "User",
+          "fqn": "sh/sentrie/example/User",
+          "exported": false,
+          "location": {
+            "file": "minimal.sentrie",
+            "line": 6,
+            "column": 1
+          },
+          "with": null,
+          "open": false,
+          "fields": [
+            {
+              "name": "role",
+              "type": "string",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 8,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ],
+      "derives": [],
+      "policies": [
+        {
+          "name": "jsglobalpolicy",
+          "fqn": "sh/sentrie/example/jsglobalpolicy",
+          "location": {
+            "file": "minimal.sentrie",
+            "line": 85,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "data",
+              "alias": "data",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 87,
+                "column": 3
+              }
+            },
+            {
+              "name": "price",
+              "alias": "price",
+              "type": "number",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 86,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [
+            {
+              "module": "@sentrie/js",
+              "alias": "json",
+              "kind": "builtin",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 91,
+                "column": 3
+              }
+            },
+            {
+              "module": "@sentrie/json",
+              "alias": "jsonUtil",
+              "kind": "builtin",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 92,
+                "column": 3
+              }
+            },
+            {
+              "module": "@sentrie/js",
+              "alias": "math",
+              "kind": "builtin",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 89,
+                "column": 3
+              }
+            },
+            {
+              "module": "@sentrie/js",
+              "alias": "str",
+              "kind": "builtin",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 90,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "processData",
+              "fqn": "sh/sentrie/example/jsglobalpolicy/processData",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 95,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "processData",
+              "attachments": [],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 107,
+                "column": 3
+              }
+            }
+          ]
+        },
+        {
+          "name": "user_access",
+          "fqn": "sh/sentrie/example/user_access",
+          "location": {
+            "file": "minimal.sentrie",
+            "line": 11,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "user",
+              "alias": "user",
+              "type": "User",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 12,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "allow_admin",
+              "fqn": "sh/sentrie/example/user_access/allow_admin",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 14,
+                "column": 3
+              }
+            },
+            {
+              "name": "allow_user",
+              "fqn": "sh/sentrie/example/user_access/allow_user",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 18,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "allow_admin",
+              "attachments": [
+                "the_float",
+                "the_number",
+                "the_list",
+                "the_dict",
+                "the_string",
+                "the_bool",
+                "the_null",
+                "the_trinary_true",
+                "the_trinary_false"
+              ],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 22,
+                "column": 3
+              }
+            },
+            {
+              "rule": "allow_user",
+              "attachments": [],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 33,
+                "column": 3
+              }
+            }
+          ]
+        },
+        {
+          "name": "var_test",
+          "fqn": "sh/sentrie/example/var_test",
+          "location": {
+            "file": "minimal.sentrie",
+            "line": 36,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [],
+          "data": [],
+          "uses": [
+            {
+              "module": "@sentrie/time",
+              "alias": "time",
+              "kind": "builtin",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 38,
+                "column": 3
+              }
+            },
+            {
+              "module": "./user",
+              "alias": "user",
+              "kind": "local",
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 39,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [
+            {
+              "name": "Positive100",
+              "fqn": "sh/sentrie/example/var_test/Positive100",
+              "exported": false,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 54,
+                "column": 3
+              },
+              "alias_of": "number @min(0) @max(100)"
+            }
+          ],
+          "derives": [],
+          "rules": [
+            {
+              "name": "errorRule",
+              "fqn": "sh/sentrie/example/var_test/errorRule",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 78,
+                "column": 3
+              }
+            },
+            {
+              "name": "test",
+              "fqn": "sh/sentrie/example/var_test/test",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 50,
+                "column": 3
+              }
+            },
+            {
+              "name": "w",
+              "fqn": "sh/sentrie/example/var_test/w",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 55,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "errorRule",
+              "attachments": [],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 81,
+                "column": 3
+              }
+            },
+            {
+              "rule": "test",
+              "attachments": [],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 80,
+                "column": 3
+              }
+            },
+            {
+              "rule": "w",
+              "attachments": [],
+              "location": {
+                "file": "minimal.sentrie",
+                "line": 82,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/pipeline",
+      "fqn": "sh/sentrie/example/pipeline",
+      "location": {
+        "file": "pipeline_basics.sentrie",
+        "line": 1,
+        "column": 1
+      },
+      "files": [
+        "pipeline_basics.sentrie"
+      ],
+      "shapes": [],
+      "derives": [],
+      "policies": [
+        {
+          "name": "basics",
+          "fqn": "sh/sentrie/example/pipeline/basics",
+          "location": {
+            "file": "pipeline_basics.sentrie",
+            "line": 3,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "input",
+              "alias": "input",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "pipeline_basics.sentrie",
+                "line": 4,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "has_content",
+              "fqn": "sh/sentrie/example/pipeline/basics/has_content",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_basics.sentrie",
+                "line": 6,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "has_content",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_basics.sentrie",
+                "line": 11,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/pipeline/memoized",
+      "fqn": "sh/sentrie/example/pipeline/memoized",
+      "location": {
+        "file": "pipeline_memoized_calls.sentrie",
+        "line": 1,
+        "column": 1
+      },
+      "files": [
+        "pipeline_memoized_calls.sentrie"
+      ],
+      "shapes": [],
+      "derives": [],
+      "policies": [
+        {
+          "name": "memoized_pipeline",
+          "fqn": "sh/sentrie/example/pipeline/memoized/memoized_pipeline",
+          "location": {
+            "file": "pipeline_memoized_calls.sentrie",
+            "line": 3,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "input",
+              "alias": "input",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "pipeline_memoized_calls.sentrie",
+                "line": 4,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [
+            {
+              "module": "@sentrie/hash",
+              "alias": "hash",
+              "kind": "builtin",
+              "location": {
+                "file": "pipeline_memoized_calls.sentrie",
+                "line": 6,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "digest_length_memoized",
+              "fqn": "sh/sentrie/example/pipeline/memoized/memoized_pipeline/digest_length_memoized",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_memoized_calls.sentrie",
+                "line": 8,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "digest_length_memoized",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_memoized_calls.sentrie",
+                "line": 16,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/pipeline/module",
+      "fqn": "sh/sentrie/example/pipeline/module",
+      "location": {
+        "file": "pipeline_module_calls.sentrie",
+        "line": 1,
+        "column": 1
+      },
+      "files": [
+        "pipeline_module_calls.sentrie"
+      ],
+      "shapes": [],
+      "derives": [],
+      "policies": [
+        {
+          "name": "module_pipeline",
+          "fqn": "sh/sentrie/example/pipeline/module/module_pipeline",
+          "location": {
+            "file": "pipeline_module_calls.sentrie",
+            "line": 3,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "input",
+              "alias": "input",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 4,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [
+            {
+              "module": "@sentrie/hash",
+              "alias": "hash",
+              "kind": "builtin",
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 6,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "digest_available",
+              "fqn": "sh/sentrie/example/pipeline/module/module_pipeline/digest_available",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 8,
+                "column": 3
+              }
+            },
+            {
+              "name": "digest_length",
+              "fqn": "sh/sentrie/example/pipeline/module/module_pipeline/digest_length",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 13,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "digest_available",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 20,
+                "column": 3
+              }
+            },
+            {
+              "rule": "digest_length",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_module_calls.sentrie",
+                "line": 21,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/pipeline/placeholder",
+      "fqn": "sh/sentrie/example/pipeline/placeholder",
+      "location": {
+        "file": "pipeline_placeholder.sentrie",
+        "line": 1,
+        "column": 1
+      },
+      "files": [
+        "pipeline_placeholder.sentrie"
+      ],
+      "shapes": [],
+      "derives": [],
+      "policies": [
+        {
+          "name": "placeholder_pipeline",
+          "fqn": "sh/sentrie/example/pipeline/placeholder/placeholder_pipeline",
+          "location": {
+            "file": "pipeline_placeholder.sentrie",
+            "line": 3,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "input",
+              "alias": "input",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 4,
+                "column": 3
+              }
+            },
+            {
+              "name": "needle",
+              "alias": "needle",
+              "type": "string",
+              "required": false,
+              "has_default": true,
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 5,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [
+            {
+              "module": "@sentrie/js",
+              "alias": "str",
+              "kind": "builtin",
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            }
+          ],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "duplicated",
+              "fqn": "sh/sentrie/example/pipeline/placeholder/placeholder_pipeline/duplicated",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 14,
+                "column": 3
+              }
+            },
+            {
+              "name": "replaced",
+              "fqn": "sh/sentrie/example/pipeline/placeholder/placeholder_pipeline/replaced",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 9,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "duplicated",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 20,
+                "column": 3
+              }
+            },
+            {
+              "rule": "replaced",
+              "attachments": [],
+              "location": {
+                "file": "pipeline_placeholder.sentrie",
+                "line": 19,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/shapes",
+      "fqn": "sh/sentrie/example/shapes",
+      "location": {
+        "file": "shapes.sentrie",
+        "line": 4,
+        "column": 1
+      },
+      "files": [
+        "shapes.sentrie"
+      ],
+      "shapes": [
+        {
+          "name": "User",
+          "fqn": "sh/sentrie/example/shapes/User",
+          "exported": false,
+          "location": {
+            "file": "shapes.sentrie",
+            "line": 6,
+            "column": 1
+          },
+          "with": null,
+          "open": false,
+          "fields": [
+            {
+              "name": "age",
+              "type": "number",
+              "required": false,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 8,
+                "column": 3
+              }
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            },
+            {
+              "name": "parent",
+              "type": "User",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 9,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ],
+      "derives": [],
+      "policies": [
+        {
+          "name": "example",
+          "fqn": "sh/sentrie/example/shapes/example",
+          "location": {
+            "file": "shapes.sentrie",
+            "line": 12,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [],
+          "data": [],
+          "uses": [],
+          "shapes": [
+            {
+              "name": "User",
+              "fqn": "sh/sentrie/example/shapes/example/User",
+              "exported": false,
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 14,
+                "column": 3
+              },
+              "alias_of": "string @length(10)"
+            }
+          ],
+          "derives": [],
+          "rules": [
+            {
+              "name": "allow",
+              "fqn": "sh/sentrie/example/shapes/example/allow",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 20,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "allow",
+              "attachments": [],
+              "location": {
+                "file": "shapes.sentrie",
+                "line": 25,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "user_management",
+      "fqn": "user_management",
+      "location": {
+        "file": "policy.sentrie",
+        "line": 1,
+        "column": 1
+      },
+      "files": [
+        "policy.sentrie"
+      ],
+      "shapes": [
+        {
+          "name": "User",
+          "fqn": "user_management/User",
+          "exported": false,
+          "location": {
+            "file": "policy.sentrie",
+            "line": 3,
+            "column": 1
+          },
+          "with": null,
+          "open": false,
+          "fields": [
+            {
+              "name": "role",
+              "type": "string",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "policy.sentrie",
+                "line": 4,
+                "column": 3
+              }
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "policy.sentrie",
+                "line": 5,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ],
+      "derives": [],
+      "policies": [
+        {
+          "name": "user_access",
+          "fqn": "user_management/user_access",
+          "location": {
+            "file": "policy.sentrie",
+            "line": 8,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "user",
+              "alias": "user",
+              "type": "User",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "policy.sentrie",
+                "line": 10,
+                "column": 3
+              }
+            }
+          ],
+          "data": [],
+          "uses": [],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "allow_admin",
+              "fqn": "user_management/user_access/allow_admin",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "policy.sentrie",
+                "line": 12,
+                "column": 3
+              }
+            },
+            {
+              "name": "allow_user",
+              "fqn": "user_management/user_access/allow_user",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "policy.sentrie",
+                "line": 16,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "allow_admin",
+              "attachments": [],
+              "location": {
+                "file": "policy.sentrie",
+                "line": 20,
+                "column": 3
+              }
+            },
+            {
+              "rule": "allow_user",
+              "attachments": [],
+              "location": {
+                "file": "policy.sentrie",
+                "line": 21,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

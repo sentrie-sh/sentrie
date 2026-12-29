@@ -245,7 +245,7 @@ func (idx *Index) detectRuleCycle(ctx context.Context) (dag.G[*Rule], error) {
 					return nil, fmt.Errorf("validation cancelled: %w", xerr.ErrIndex)
 				}
 				if importClause, ok := rule.Body.(*ast.ImportClause); ok {
-					ns, pol := importTarget(policy, importClause)
+					ns, pol := ImportTarget(policy, importClause)
 
 					p, err := idx.ResolvePolicy(ns, pol)
 					if err != nil {
@@ -340,10 +340,10 @@ func (idx *Index) detectShapeCycle(ctx context.Context) (dag.G[*Shape], error) {
 }
 
 // addShapeBaseEdge adds the edge from shape to the shape its `with` clause
-// names, resolved by resolveWithBase exactly as hydration resolves it. A
+// names, resolved by ResolveWithBase exactly as hydration resolves it. A
 // shape without a `with` clause adds nothing.
 func (idx *Index) addShapeBaseEdge(shapeDag dag.G[*Shape], shape *Shape) error {
-	withShape, err := idx.resolveWithBase(shape)
+	withShape, err := idx.ResolveWithBase(shape)
 	if err != nil {
 		return err
 	}
@@ -356,9 +356,9 @@ func (idx *Index) addShapeBaseEdge(shapeDag dag.G[*Shape], shape *Shape) error {
 	return nil
 }
 
-// importTarget returns the namespace and policy name an import clause refers
+// ImportTarget returns the namespace and policy name an import clause refers
 // to. A single-segment path names a policy in the importing policy's namespace.
-func importTarget(from *Policy, imp *ast.ImportClause) (ns, pol string) {
+func ImportTarget(from *Policy, imp *ast.ImportClause) (ns, pol string) {
 	parts := imp.FromPolicyFQN.Parts
 	if len(parts) == 1 {
 		return from.Namespace.FQN.String(), parts[0]

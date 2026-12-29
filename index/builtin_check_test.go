@@ -944,7 +944,7 @@ policy p {
 }
 
 // The static kind check finds an inherited field through the same with-base
-// resolution as hydration (resolveWithBase), so a qualified base naming the
+// resolution as hydration (ResolveWithBase), so a qualified base naming the
 // shape's own namespace, or a two-segment base, types the field like an
 // unqualified one (#308).
 func (s *IndexTestSuite) TestBuiltinCheckInheritedFieldThroughQualifiedWithBase() {

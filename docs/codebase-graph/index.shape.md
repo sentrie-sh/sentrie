@@ -9,7 +9,7 @@ tags: type-model, composition, hydration, records
 # Node: index.Shape (Shape Model and Composition)
 
 ## 1. Architectural Role & Intent
-`Shape` models both forms of a shape declaration - a simple type alias (`AliasOf`) and a complex record (`Model` with fields) - and owns the `with` composition algorithm that copies a base shape's fields into a derived one. Composition is performed lazily via `resolveDependency`, which takes its base from `resolveWithBase`, the one `with` resolution the shape cycle check in [[index.validate]] also uses, guarded by an atomic `hydrated` flag so each shape is flattened exactly once, and it is driven parents-first (any `with` depth) by [[index.commit]].
+`Shape` models both forms of a shape declaration - a simple type alias (`AliasOf`) and a complex record (`Model` with fields) - and owns the `with` composition algorithm that copies a base shape's fields into a derived one. Composition is performed lazily via `resolveDependency`, which takes its base from `ResolveWithBase`, the one `with` resolution the shape cycle check in [[index.validate]] also uses, guarded by an atomic `hydrated` flag so each shape is flattened exactly once, and it is driven parents-first (any `with` depth) by [[index.commit]].
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -17,11 +17,11 @@ tags: type-model, composition, hydration, records
 | :--- | :--- | :--- | :--- |
 | `index.shape` | `DEPENDS_ON` | [[ast]] | Wraps `ast.ShapeStatement`, `ast.ShapeField`, `ast.TypeRef`, and builds FQNs via `ast.CreateFQN`. |
 | `index.shape` | `DEPENDS_ON` | [[xerr]] | Emits `ErrIndex`-wrapped composition errors and inspects `xerr.NotFoundError` to distinguish a namespace miss from a real failure. |
-| `index.shape` | `CALLS` | [[index.resolve]] | `resolveWithBase` calls `VerifyShapeExported` on a qualified base's namespace and builds the suggested qualified names with `ShapeFQN`. |
-| `index.shape` | `READS_FROM` | [[index.namespace]] | `resolveWithBase` reads `Shapes` and `ShapeExports` of the shape's own namespace, the namespace a qualified base names, and every other namespace when an unqualified base is not local. |
+| `index.shape` | `CALLS` | [[index.resolve]] | `ResolveWithBase` calls `VerifyShapeExported` on a qualified base's namespace and builds the suggested qualified names with `ShapeFQN`. |
+| `index.shape` | `READS_FROM` | [[index.namespace]] | `ResolveWithBase` reads `Shapes` and `ShapeExports` of the shape's own namespace, the namespace a qualified base names, and every other namespace when an unqualified base is not local. |
 | [[index.commit]] | `CALLS` | [[index.shape]] | Invokes `resolveDependency` parents first, the reverse of the shape-DAG sort order. |
-| [[index.validate]] | `CALLS` | [[index.shape]] | `detectShapeCycle` adds each shape's `with` edge from `resolveWithBase`, so the cycle check and hydration agree on every parent. |
-| [[index.builtin_kind]] | `CALLS` | [[index.shape]] | `lookupShapeFieldTypeReadOnly` takes a `with` parent from `resolveWithBase`, so the static kind check sees the fields hydration will copy in. |
+| [[index.validate]] | `CALLS` | [[index.shape]] | `detectShapeCycle` adds each shape's `with` edge from `ResolveWithBase`, so the cycle check and hydration agree on every parent. |
+| [[index.builtin_kind]] | `CALLS` | [[index.shape]] | `lookupShapeFieldTypeReadOnly` takes a `with` parent from `ResolveWithBase`, so the static kind check sees the fields hydration will copy in. |
 | [[index.builtin_kind]] | `READS_FROM` | [[index.shape]] | Walks `Model.Fields` to resolve field-access kinds statically. |
 
 ## 3. Interface Contracts & Public Surface
@@ -47,11 +47,11 @@ tags: type-model, composition, hydration, records
   - **Exceptions:** `duplicate shape field '%s' at %s` - unreachable for a parsed shape, since [[parser.shape]] rejects a duplicate field first and the AST map cannot hold two; **not** wrapped in `xerr.ErrIndex`, unlike its sibling errors.
 
 - **Signature:** `(*Shape).resolveDependency(idx *Index) -> error`
-  - **Behavior:** No-ops if already hydrated, if there is no model, or if there is no `with` clause. Otherwise takes the base from `resolveWithBase` and copies its fields in.
+  - **Behavior:** No-ops if already hydrated, if there is no model, or if there is no `with` clause. Otherwise takes the base from `ResolveWithBase` and copies its fields in.
   - **Side Effects:** **Mutates `s.Model.Fields`**; sets `hydrated` in a `defer`, so the flag is set even on the error paths.
-  - **Exceptions:** Any `resolveWithBase` error; composing with an alias shape; duplicate field between the derived shape and **any ancestor** in its `with` chain, not only the direct parent (the base's field map already holds every ancestor's fields when it is copied).
+  - **Exceptions:** Any `ResolveWithBase` error; composing with an alias shape; duplicate field between the derived shape and **any ancestor** in its `with` chain, not only the direct parent (the base's field map already holds every ancestor's fields when it is copied).
 
-- **Signature:** `(*Index).resolveWithBase(s *Shape) -> (*Shape, error)`
+- **Signature:** `(*Index).ResolveWithBase(s *Shape) -> (*Shape, error)`
   - **Behavior:** The one resolution of a `with` base (#307, #308). `(nil, nil)` when `s` has no model or no `with` clause. A **qualified** base (two or more segments) resolves only in the namespace its leading segments name, by the last segment, and that namespace must export it, except when it is `s`'s own namespace, which is exempt from the export check. An **unqualified** base resolves in `s.Policy`'s shapes, then `s.Namespace`'s, and the first match wins. An unqualified base that only another namespace exports is an error naming the qualified form(s) to write instead.
   - **Side Effects:** None.
   - **Exceptions:** `shape '<ref>' not found at <span>` (missing namespace, missing shape, or an unqualified name no scope or export holds); `shape '<ref>' not exported at <span>`; `shape '<ref>' at <span> is exported by another namespace and must be qualified: use <ns>/<name>[ or ...]`. All wrap `xerr.ErrIndex`.
@@ -66,6 +66,6 @@ tags: type-model, composition, hydration, records
 - **Performance/Scale Notes:** Resolution is map lookups, except an unqualified base that is not local, which scans every namespace once (only on the way to an error).
 - **Dependencies Risk:**
   - **`hydrated` is set in a `defer`, including on failure.** A shape whose composition errored is still marked hydrated, so a retry would silently no-op. Since commit aborts on the first error this is currently benign, but it makes partial recovery impossible.
-  - **Hydration and the cycle check share `resolveWithBase`.** The static kind check in [[index.builtin_kind]] uses it too. Any second resolver for a `with` base can disagree with them, which is how #307 and #308 arose.
+  - **Hydration and the cycle check share `ResolveWithBase`.** The static kind check in [[index.builtin_kind]] uses it too. Any second resolver for a `with` base can disagree with them, which is how #307 and #308 arose.
   - **Topological ordering is assumed, not enforced here.** The field copy assumes the base shape is already hydrated. That assumption holds only because [[index.commit]] walks the DAG in order; calling `resolveDependency` directly can copy a half-flattened base.
   - **Aliases cannot be composed with**, and the error points at the *base* shape's span rather than the offending `with` clause.

@@ -91,7 +91,7 @@ func (f *ShapeModelField) TypeScope(fallback *Policy) *Policy {
 }
 
 // resolveDependency copies the fields of the shape s composes with into s.
-// The base comes from resolveWithBase, the same resolution the shape cycle
+// The base comes from ResolveWithBase, the same resolution the shape cycle
 // check uses, so hydration and the cycle check agree on every parent.
 func (s *Shape) resolveDependency(idx *Index) error {
 	if atomic.LoadUint32(&s.hydrated) == 1 {
@@ -102,7 +102,7 @@ func (s *Shape) resolveDependency(idx *Index) error {
 		atomic.StoreUint32(&s.hydrated, 1)
 	}()
 
-	withShape, err := idx.resolveWithBase(s)
+	withShape, err := idx.ResolveWithBase(s)
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ func (s *Shape) resolveDependency(idx *Index) error {
 	return nil
 }
 
-// resolveWithBase returns the shape s composes with through its `with`
+// ResolveWithBase returns the shape s composes with through its `with`
 // clause, or nil and no error when s has no model or no `with` clause. It is
 // the one resolution both hydration (resolveDependency) and the shape cycle
 // check (detectShapeCycle) use (#307, #308).
@@ -140,7 +140,7 @@ func (s *Shape) resolveDependency(idx *Index) error {
 // resolves in the shape's policy, then its namespace, and the first match
 // wins. An unqualified base that only another namespace's exports hold is an
 // error that asks for the qualified name.
-func (idx *Index) resolveWithBase(s *Shape) (*Shape, error) {
+func (idx *Index) ResolveWithBase(s *Shape) (*Shape, error) {
 	if s.Model == nil || s.Model.WithFQN == nil || s.Model.WithFQN.IsEmpty() {
 		return nil, nil
 	}

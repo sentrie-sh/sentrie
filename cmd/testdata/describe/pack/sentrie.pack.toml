@@ -1,0 +1,27 @@
+[schema]
+version = 1
+
+[pack]
+name = "describe-fixture"
+version = "2.1.0"
+description = "Covers what example_pack does not: <derives>, imports & data"
+license = "Apache-2.0"
+
+[pack.authors]
+"Zoe" = "zoe@example.com"
+"Adam" = "adam@example.com"
+
+[engine]
+sentrie = ">=0.0.5"
+
+[permissions]
+net = ["https://b.example.com", "https://a.example.com"]
+env = ["REGION"]
+
+[metadata]
+reviewed = 2026-01-31
+limits = { rows = 10, ratio = 0.5 }
+
+[data]
+roles = "data/roles.json"
+unused = "data/unused.json"

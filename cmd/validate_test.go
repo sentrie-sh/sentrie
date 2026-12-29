@@ -6,6 +6,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -67,6 +69,26 @@ func (s *CmdTestSuite) TestValidateCmdWarnsOnNondeterministicSources() {
 	s.Contains(out, `builtin "now" is nondeterministic`)
 	s.Contains(out, "policy.sentrie:3:")
 	s.Contains(out, "policy.sentrie:4:")
+}
+
+// A warning that cannot be written fails validation: otherwise the command would
+// exit 0 with the warning lost.
+func (s *CmdTestSuite) TestValidatePackFailsWhenAWarningCannotBeWritten() {
+	for name, dir := range map[string]string{
+		"permission":     s.writePermissionsPack("namespace a\npolicy p {\n  rule ok = true\n  export decision of ok\n}\n", `net = ["https://a.example"]`),
+		"nondeterminism": s.writeTestPack(nondeterministicPolicy),
+	} {
+		s.Run(name, func() {
+			_, err := validatePack(s.T().Context(), io.Discard, dir, "", false)
+			s.Require().NoError(err)
+			closed := errors.New("stderr is closed")
+			r, w := io.Pipe()
+			s.Require().NoError(r.CloseWithError(closed))
+			idx, err := validatePack(s.T().Context(), w, dir, "", false)
+			s.ErrorIs(err, closed)
+			s.Nil(idx)
+		})
+	}
 }
 
 func (s *CmdTestSuite) TestValidateCmdQuietForDeterministicPack() {

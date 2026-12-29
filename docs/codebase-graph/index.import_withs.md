@@ -25,7 +25,7 @@ Rejects, at index time, an `import decision ... with <name> as <expr>` clause wh
 ## 3. Interface Contracts & Public Surface
 
 - **Signature:** `(*Index).checkImportWiths(ctx) -> error`
-  - **Behavior:** For every rule body that is an `ast.ImportClause` with `with` clauses, resolves the target policy through `importTarget` (`validate.go`, shared with `detectRuleCycle`; a single segment means the importer's namespace) and reports each `with` name that is not a declared fact name of the target. Collects all misses, sorted by file, line, column, message, and returns them joined.
+  - **Behavior:** For every rule body that is an `ast.ImportClause` with `with` clauses, resolves the target policy through `ImportTarget` (`validate.go`, shared with `detectRuleCycle`; a single segment means the importer's namespace) and reports each `with` name that is not a declared fact name of the target. Collects all misses, sorted by file, line, column, message, and returns them joined.
   - **Side Effects:** None.
   - **Exceptions:** Joined `xerr.ImportUnknownFactError`; `error resolving policy` (cannot occur after `detectRuleCycle`); `validation cancelled`.
 

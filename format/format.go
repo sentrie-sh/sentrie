@@ -110,6 +110,23 @@ func Program(prg *ast.Program, src []byte) ([]byte, error) {
 	return []byte(out + "\n"), nil
 }
 
+// TypeRef prints t as Source prints it, constraints included. t.String()
+// leaves the constraints out.
+func TypeRef(t ast.TypeRef) (string, error) {
+	return fragment(func(p *printer) { p.typeRef(t) })
+}
+
+// Expression prints e on its own, as Program prints it without a source text.
+func Expression(e ast.Expression) (string, error) {
+	return fragment(func(p *printer) { p.expr(e) })
+}
+
+func fragment(print func(*printer)) (string, error) {
+	p := &printer{out: &strings.Builder{}, atStart: true}
+	print(p)
+	return p.out.String(), p.err
+}
+
 // printer writes text with lazy indentation. A line comment or a heredoc
 // sets pendingNL, so whatever is written next starts a new line.
 type printer struct {

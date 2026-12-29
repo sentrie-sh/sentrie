@@ -33,6 +33,11 @@ tags: formatter, printer, pretty-printer, comments, front-end, tooling
   - **Exceptions:** `cannot print statement|expression|type|operator ...` for anything unknown - it never drops a node silently.
   - **Types:** a union prints its members joined by ` | `, each with its own `?` and constraints (the union carries neither); the top type prints as `any`.
 
+- **Signature:** `TypeRef(t ast.TypeRef)` / `Expression(e ast.Expression) -> (string, error)`
+  - **Behavior:** Print one type or expression as `Program` would without a source text. `TypeRef` keeps constraints, which `ast.TypeRef.String()` drops. Used by [[cmd.pack_describe]].
+  - **Side Effects:** None.
+  - **Exceptions:** `cannot print ...`, as for `Program`.
+
 - **Signature:** `Equal(a, b *ast.Program) -> error`
   - **Behavior:** Field-by-field reflective comparison ignoring every `tokens.Range` and the file name; comments count, including their order among shape fields; a nil slice equals an empty one. Returns an error naming the path of the first difference.
   - **Side Effects:** None.
