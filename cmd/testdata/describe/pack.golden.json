@@ -40,12 +40,38 @@
   },
   "data": [
     {
-      "name": "roles",
-      "fqn": null,
+      "name": "regions",
+      "fqn": "acme/shared/regions",
       "exported": true,
-      "type": null,
+      "type": "list[string]",
+      "default": null,
+      "max_age": "1h",
+      "read_by": [
+        {
+          "kind": "policy",
+          "fqn": "acme/access/gate",
+          "alias": null,
+          "type": null,
+          "location": {
+            "file": "access.sentrie",
+            "line": 66,
+            "column": 26
+          }
+        }
+      ],
+      "location": {
+        "file": "checks/shared.sentrie",
+        "line": 9,
+        "column": 1
+      }
+    },
+    {
+      "name": "roles",
+      "fqn": "acme/access/roles",
+      "exported": true,
+      "type": "dict[list[string]]",
       "default": "data/roles.json",
-      "max_age": null,
+      "max_age": "30m",
       "read_by": [
         {
           "kind": "policy",
@@ -55,7 +81,7 @@
           "location": {
             "file": "checks/audit.sentrie",
             "line": 8,
-            "column": 3
+            "column": 15
           }
         },
         {
@@ -65,33 +91,77 @@
           "type": "dict[list[string]]",
           "location": {
             "file": "access.sentrie",
-            "line": 37,
-            "column": 3
+            "line": 51,
+            "column": 35
+          }
+        },
+        {
+          "kind": "derive",
+          "fqn": "acme/access/gate/is_admin",
+          "alias": null,
+          "type": null,
+          "location": {
+            "file": "access.sentrie",
+            "line": 54,
+            "column": 11
+          }
+        },
+        {
+          "kind": "derive",
+          "fqn": "acme/access/has_role",
+          "alias": null,
+          "type": null,
+          "location": {
+            "file": "access.sentrie",
+            "line": 28,
+            "column": 9
           }
         }
       ],
-      "location": null
+      "location": {
+        "file": "access.sentrie",
+        "line": 21,
+        "column": 1
+      }
+    },
+    {
+      "name": "roles",
+      "fqn": "acme/shared/roles",
+      "exported": false,
+      "type": null,
+      "default": null,
+      "max_age": null,
+      "read_by": [],
+      "location": {
+        "file": "checks/shared.sentrie",
+        "line": 7,
+        "column": 1
+      }
     },
     {
       "name": "unused",
-      "fqn": null,
-      "exported": true,
+      "fqn": "acme/access/unused",
+      "exported": false,
       "type": null,
       "default": "data/unused.json",
       "max_age": null,
       "read_by": [],
-      "location": null
+      "location": {
+        "file": "access.sentrie",
+        "line": 23,
+        "column": 1
+      }
     }
   ],
   "summary": {
-    "namespaces": 1,
+    "namespaces": 2,
     "policies": 2,
     "rules": 5,
     "exported_decisions": 3,
     "shapes": 4,
-    "derives": 2,
+    "derives": 4,
     "facts": 3,
-    "data": 2
+    "data": 4
   },
   "namespaces": [
     {
@@ -236,12 +306,30 @@
       ],
       "derives": [
         {
+          "name": "has_role",
+          "fqn": "acme/access/has_role",
+          "exported": false,
+          "location": {
+            "file": "access.sentrie",
+            "line": 27,
+            "column": 1
+          },
+          "parameters": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "returns": "boolean"
+        },
+        {
           "name": "over",
           "fqn": "acme/access/over",
           "exported": true,
           "location": {
             "file": "access.sentrie",
-            "line": 21,
+            "line": 31,
             "column": 1
           },
           "parameters": [
@@ -294,13 +382,13 @@
           "data": [
             {
               "name": "roles",
-              "target": null,
+              "target": "acme/access/roles",
               "alias": "roles",
               "type": null,
               "location": {
                 "file": "checks/audit.sentrie",
                 "line": 8,
-                "column": 3
+                "column": 15
               }
             }
           ],
@@ -352,7 +440,7 @@
           "fqn": "acme/access/gate",
           "location": {
             "file": "access.sentrie",
-            "line": 27,
+            "line": 37,
             "column": 1
           },
           "title": "Access gate",
@@ -381,7 +469,7 @@
               "has_default": true,
               "location": {
                 "file": "access.sentrie",
-                "line": 36,
+                "line": 46,
                 "column": 3
               }
             },
@@ -393,21 +481,32 @@
               "has_default": false,
               "location": {
                 "file": "access.sentrie",
-                "line": 35,
+                "line": 45,
                 "column": 3
               }
             }
           ],
           "data": [
             {
+              "name": "regions",
+              "target": "acme/shared/regions",
+              "alias": null,
+              "type": null,
+              "location": {
+                "file": "access.sentrie",
+                "line": 66,
+                "column": 26
+              }
+            },
+            {
               "name": "roles",
-              "target": null,
+              "target": "acme/access/roles",
               "alias": "table",
               "type": "dict[list[string]]",
               "location": {
                 "file": "access.sentrie",
-                "line": 37,
-                "column": 3
+                "line": 51,
+                "column": 35
               }
             }
           ],
@@ -418,7 +517,7 @@
               "kind": "builtin",
               "location": {
                 "file": "access.sentrie",
-                "line": 39,
+                "line": 48,
                 "column": 3
               }
             },
@@ -428,7 +527,7 @@
               "kind": "local",
               "location": {
                 "file": "access.sentrie",
-                "line": 40,
+                "line": 49,
                 "column": 3
               }
             }
@@ -440,7 +539,7 @@
               "exported": false,
               "location": {
                 "file": "access.sentrie",
-                "line": 42,
+                "line": 57,
                 "column": 3
               },
               "with": null,
@@ -454,7 +553,7 @@
                   "declared_in": null,
                   "location": {
                     "file": "access.sentrie",
-                    "line": 43,
+                    "line": 58,
                     "column": 5
                   }
                 }
@@ -468,7 +567,7 @@
               "exported": false,
               "location": {
                 "file": "access.sentrie",
-                "line": 46,
+                "line": 61,
                 "column": 3
               },
               "parameters": [
@@ -479,6 +578,18 @@
                 }
               ],
               "returns": "number"
+            },
+            {
+              "name": "is_admin",
+              "fqn": "acme/access/gate/is_admin",
+              "exported": false,
+              "location": {
+                "file": "access.sentrie",
+                "line": 53,
+                "column": 3
+              },
+              "parameters": [],
+              "returns": "boolean"
             }
           ],
           "rules": [
@@ -489,7 +600,7 @@
               "type": null,
               "location": {
                 "file": "access.sentrie",
-                "line": 52,
+                "line": 67,
                 "column": 3
               }
             },
@@ -500,7 +611,7 @@
               "type": "boolean",
               "location": {
                 "file": "access.sentrie",
-                "line": 53,
+                "line": 68,
                 "column": 3
               }
             },
@@ -511,7 +622,7 @@
               "type": null,
               "location": {
                 "file": "access.sentrie",
-                "line": 51,
+                "line": 66,
                 "column": 3
               }
             },
@@ -522,7 +633,7 @@
               "type": "boolean",
               "location": {
                 "file": "access.sentrie",
-                "line": 50,
+                "line": 65,
                 "column": 3
               }
             }
@@ -534,7 +645,7 @@
               "attachments": [],
               "location": {
                 "file": "access.sentrie",
-                "line": 60,
+                "line": 75,
                 "column": 3
               }
             },
@@ -546,13 +657,28 @@
               ],
               "location": {
                 "file": "access.sentrie",
-                "line": 57,
+                "line": 72,
                 "column": 3
               }
             }
           ]
         }
       ]
+    },
+    {
+      "name": "acme/shared",
+      "fqn": "acme/shared",
+      "location": {
+        "file": "checks/shared.sentrie",
+        "line": 4,
+        "column": 1
+      },
+      "files": [
+        "checks/shared.sentrie"
+      ],
+      "shapes": [],
+      "derives": [],
+      "policies": []
     }
   ]
 }

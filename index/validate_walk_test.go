@@ -321,6 +321,7 @@ func astWalkSamples() map[string]sast.Node {
 		"NullLiteral":                sast.NewNullLiteral(r),
 		"TrinaryLiteral":             sast.NewTrinaryLiteral(trinary.True, r),
 		"PipelineHoleExpression":     sast.NewPipelineHoleExpression(r),
+		"DataExpression":             sast.NewDataExpression(new(sast.NewFQN([]string{"a", "x"}, r)), r),
 		"CallExpression":             sast.NewCallExpression(id("f"), []sast.Expression{id("a")}, false, nil, r),
 		"InfixExpression":            sast.NewInfixExpression(id("l"), id("r"), "+", r),
 		"UnaryExpression":            sast.NewUnaryExpression("!", id("u"), r),

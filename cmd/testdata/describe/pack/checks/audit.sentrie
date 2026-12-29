@@ -5,7 +5,7 @@ namespace acme/access
 
 policy audit {
   fact subject: document
-  data roles
+  let roles = data roles
 
   rule gate = import decision allow from gate
     with who as subject

@@ -112,11 +112,11 @@ func (s *CmdTestSuite) TestPackDescribeIsTheSameFromAnyDirectory() {
 }
 
 func (s *CmdTestSuite) TestPackDescribeRejectsAnInvalidPack() {
-	const typedData = "namespace a\npolicy p {\n  data roles: list[string]\n  rule ok = true\n  export decision of ok\n}\n"
+	const typedData = "namespace a\ndata roles: list[string] default \"roles.json\"\n"
 	for name, dir := range map[string]string{
 		"syntax":     s.writeTestPack("namespace a\npolicy {"),
 		"validation": s.writeTestPack("namespace a\npolicy p {\n  rule ok = missing\n  export decision of ok\n}\n"),
-		"data type": s.writeDataPackDir("roles = \"roles.json\"\n", map[string]string{
+		"data type": s.writeDataPackDir(map[string]string{
 			"roles.json": `{"admin": 1}`, "policy.sentrie": typedData,
 		}),
 	} {
@@ -263,56 +263,14 @@ func (s *CmdTestSuite) TestPackDescribeEmptyPackMatchesSchema() {
 	s.Empty(result.Errors())
 }
 
-// These documents, with namespace-level declarations (#339) beside an entry of
-// the manifest's [data] table, validate without a schema change.
-func (s *CmdTestSuite) TestPackDescribeSchemaFitsDeclaredData() {
-	raw, err := os.ReadFile("pack_describe.schema.json")
-	s.Require().NoError(err)
-	var strict map[string]any
-	s.Require().NoError(json.Unmarshal(raw, &strict))
-	closeObjects(strict)
-
-	var doc packDescription
-	s.Require().NoError(json.Unmarshal([]byte(s.describe(s.writeTestPack(
-		"namespace acme/authz\npolicy p {\n  rule ok = true\n  export decision of ok\n}\n",
-	), "--format", "json")), &doc))
-	at := sourceLocation{File: "policy.sentrie", Line: 3, Column: 1}
-	doc.Data = []packDataDescription{
-		{ // the manifest's entry of the same name
-			Name: "roles", Exported: true, Default: new("data/roles.json"),
-			ReadBy: []dataReader{{Kind: "policy", FQN: "acme/authz/p", Alias: new("table"), Location: at}},
-		},
-		{ // data roles: RoleTable default "data/roles.json"
-			Name: "roles", FQN: new("acme/authz/roles"), Exported: true, Type: new("RoleTable"),
-			Default: new("data/roles.json"), Location: &at,
-			ReadBy: []dataReader{
-				{Kind: "derive", FQN: "acme/authz/has_role", Location: at},
-				{Kind: "policy", FQN: "acme/authz/p", Alias: new("admins"), Type: new("RoleTable"), Location: at},
-			},
-		},
-		{ // the same name in another namespace: data roles max_age "30m"
-			Name: "roles", FQN: new("billing/roles"), MaxAge: new("30m"), Location: &at, ReadBy: []dataReader{},
-		},
-	}
-	doc.Summary.Data = len(doc.Data)
-	doc.Namespaces[0].Policies[0].Data = []policyDataDescription{
-		{Name: "roles", Alias: new("table"), Location: at},
-		{Name: "roles", Target: new("acme/authz/roles"), Alias: new("admins"), Type: new("RoleTable"), Location: at},
-		{Name: "roles", Target: new("acme/authz/roles"), Location: at}, // read inline, with no let
-	}
-
-	result, err := gojsonschema.Validate(gojsonschema.NewGoLoader(strict), gojsonschema.NewGoLoader(doc))
-	s.Require().NoError(err)
-	s.Empty(result.Errors())
-}
-
 // Readers are sorted by FQN across namespaces, and a policy's repeated reads by
 // alias, whatever the source order. The path is cleaned.
 func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
-	dir := s.writeDataPackDir("roles = \"./roles.json\"\n", map[string]string{
+	dir := s.writeDataPackDir(map[string]string{
 		"roles.json": `{"admin": 1}`,
-		"a.sentrie":  "namespace a\npolicy z {\n  data roles\n  rule ok = true\n  export decision of ok\n}\n",
-		"b.sentrie": "namespace a/b\npolicy c {\n  data roles as second\n  data roles as first\n" +
+		"a.sentrie": "namespace a\ndata roles default \"./roles.json\"\nexport data roles\n" +
+			"policy z {\n  let held = data roles\n  rule ok = true\n  export decision of ok\n}\n",
+		"b.sentrie": "namespace a/b\npolicy c {\n  let second = data a/roles\n  let first = data a/roles\n" +
 			"  rule ok = true\n  export decision of ok\n}\n",
 	})
 	var doc struct{ Data []packDataDescription }
@@ -326,7 +284,7 @@ func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
 		s.Require().NotNil(r.Alias)
 		got = append(got, fmt.Sprintf("%s %s %s:%d", r.FQN, *r.Alias, r.Location.File, r.Location.Line))
 	}
-	s.Equal([]string{"a/b/c first b.sentrie:4", "a/b/c second b.sentrie:3", "a/z roles a.sentrie:3"}, got)
+	s.Equal([]string{"a/b/c first b.sentrie:4", "a/b/c second b.sentrie:3", "a/z held a.sentrie:5"}, got)
 }
 
 // A source path that cannot be made relative to the pack root is an error, not

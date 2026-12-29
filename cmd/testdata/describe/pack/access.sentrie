@@ -18,6 +18,16 @@ shape Region string @minlength(2)
 
 export shape Account
 
+data roles: dict[list[string]] default "data/roles.json" max_age "30m"
+
+data unused default "./data/unused.json"
+
+export data roles
+
+derive has_role = (name: string): boolean => {
+  yield data roles[name] is defined
+}
+
 derive over = (value: number @min(0), limit: number, slack?: number): boolean => {
   yield value > limit
 }
@@ -34,10 +44,15 @@ policy gate {
 
   fact who: Account as account
   fact region?: Region default "eu"
-  data roles: dict[list[string]] as table
 
   use { sha256 } from @sentrie/hash as hash
   use { helper } from "./helper" as local
+
+  let table: dict[list[string]] = data roles
+
+  derive is_admin = (): boolean => {
+    yield data acme/access/roles["admin"] is defined
+  }
 
   shape Verdict {
     ok: boolean
@@ -48,7 +63,7 @@ policy gate {
   }
 
   rule within: boolean = not over(account.limit, double(50))
-  rule known = region in ["eu", "us"]
+  rule known = region in data acme/shared/regions
   rule Verdict = within and known
   rule allow: boolean = default false when known {
     yield Verdict

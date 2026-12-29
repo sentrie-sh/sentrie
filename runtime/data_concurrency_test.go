@@ -11,10 +11,10 @@ import (
 // Many evaluations read the same shared data value at once, including through
 // a module call that receives a copy. Run under -race this proves a read does
 // not write to the shared value.
-func (s *RuntimeTestSuite) TestPackDataConcurrentReads() {
+func (s *RuntimeTestSuite) TestDataConcurrentReads() {
 	ctx := s.T().Context()
-	exec, err := s.buildPackDataExecutor(`roles = "roles.json"`+"\n", map[string]string{
-		"roles.json": packDataRolesJSON,
+	exec, err := s.buildDataExecutor(map[string]string{
+		"roles.json": dataRolesJSON,
 		"mut.ts": `export function mutate(x: any): number {
   x.admin[0] = "changed";
   x.extra = 1;
@@ -23,13 +23,14 @@ func (s *RuntimeTestSuite) TestPackDataConcurrentReads() {
 `,
 		"policy.sentrie": `namespace data/test
 
+data roles default "roles.json"
+
 policy p {
   fact user: string
-  data roles
   use { mutate } from "./mut" as m
 
-  rule canWrite = "write" in roles[user]
-  rule copy = m.mutate(roles) == 3 and roles["admin"][0] == "read" and roles["extra"] is not defined
+  rule canWrite = "write" in data roles[user]
+  rule copy = m.mutate(data roles) == 3 and data roles["admin"][0] == "read" and data roles["extra"] is not defined
   export decision of canWrite
   export decision of copy
 }
