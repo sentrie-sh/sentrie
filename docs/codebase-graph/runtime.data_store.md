@@ -25,8 +25,8 @@ Holds the current value of every data declaration (#339). A delivery publishes a
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `(*DataStore).Deliver(ctx, DataDelivery{Bind, Version, At, Values, Fixed, Unchanged}) -> error`
-  - **Behavior:** Checks each value, by FQN, against its declaration's type and publishes those that pass in one snapshot. A declaration whose value fails keeps its last version. The error names every failure. A value older (`At`) than the one its bind delivered before is dropped without an error; a time in the future counts as now, a delivery without a time is refused, and a cancelled one publishes nothing. `Unchanged` confirms the values the bind delivered as `Version`: only their time moves, so typed lets and memoized calls stay cached. `Fixed` values need no time and never go stale.
+- **Signature:** `(*DataStore).Deliver(ctx, DataDelivery{Bind, Version, At, Values, Fixed, AllOrNothing, Unchanged}) -> error`
+  - **Behavior:** Checks each value, by FQN, against its declaration's type and publishes those that pass in one snapshot. A declaration whose value fails keeps its last version. The error names every failure. A value older (`At`) than the one its bind delivered before is dropped without an error; a time in the future counts as now, a delivery without a time is refused, and a cancelled one publishes nothing. `Unchanged` confirms the values the bind delivered as `Version`: only their time moves, so typed lets and memoized calls stay cached. `Fixed` values need no time and never go stale. With `AllOrNothing`, which pushed data uses, one failure keeps every value back.
   - **Side Effects:** Replaces the current snapshot. Decisions already running keep theirs.
 
 - **Signature:** `(*DataStore).Status() -> []DataStatus`

@@ -141,6 +141,9 @@ type DataDelivery struct {
 	// Fixed says that the values never go stale. At is then not needed.
 	Fixed bool
 
+	// AllOrNothing says that no declaration takes its value unless all do.
+	AllOrNothing bool
+
 	// Unchanged says that the bind's last delivery, with the same Version, is
 	// still what the source has. Values is then ignored: the values stay, and so
 	// does everything cached for them, and their max_age counts from At.
@@ -148,10 +151,10 @@ type DataDelivery struct {
 }
 
 // Deliver checks each value against its declaration's type and publishes those
-// that pass, together. A declaration whose value fails keeps its last version;
-// the returned error names every one that did. A value older than the one its
-// bind delivered before is dropped without an error, so a slow fetch cannot
-// undo a newer one.
+// that pass, together. A declaration whose value fails keeps its last version,
+// and with AllOrNothing so do the others; the returned error names every one that
+// failed. A value older than the one its bind delivered before is dropped without
+// an error, so a slow fetch cannot undo a newer one.
 func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 	if d.Fixed {
 		d.At = time.Time{}
@@ -203,7 +206,9 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	s.publish(accepted, true)
+	if len(errs) == 0 || !d.AllOrNothing {
+		s.publish(accepted, true)
+	}
 	return errors.Join(errs...)
 }
 

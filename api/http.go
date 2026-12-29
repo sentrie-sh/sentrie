@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sentrie-sh/sentrie/api/middleware"
+	"github.com/sentrie-sh/sentrie/ports"
 	"github.com/sentrie-sh/sentrie/runtime"
 )
 
@@ -63,6 +64,9 @@ type HTTPAPI struct {
 	readHeaderTimeout time.Duration
 	// maxBodyBytes caps every request body (#115); 0 means no limit.
 	maxBodyBytes int64
+	// receiver takes pushed data. With one, the API serves only the data
+	// routes; see NewDataAPI.
+	receiver *ports.Receiver
 }
 
 // HTTPAPIOption configures an HTTPAPI.
@@ -157,8 +161,11 @@ func (api *HTTPAPI) newServer(ctx context.Context, handler http.Handler) *http.S
 }
 
 // routes builds the handler every listener serves: the decision and health
-// routes behind the request body limit.
+// routes behind the request body limit, or the data routes.
 func (api *HTTPAPI) routes() http.Handler {
+	if api.receiver != nil {
+		return api.dataRoutes()
+	}
 	mux := http.NewServeMux()
 
 	// Register the decision endpoint using Go 1.24 syntax
@@ -209,23 +216,7 @@ func (api *HTTPAPI) StartServer(ctx context.Context, port int, listen []string) 
 	for _, ln := range api.listeners {
 		server := ln.Server
 		wg.Go(func() {
-			api.logger.DebugContext(ctx,
-				"Decision endpoint available",
-				"method", "POST",
-				"address", ln.Listener.Addr().String(),
-				"url", fmt.Sprintf("http://%s/decision/{namespace}/{policy}/{rule}", ln.Listener.Addr().String()))
-
-			api.logger.DebugContext(ctx,
-				"Health check endpoint available",
-				slog.String("method", "GET"),
-				slog.String("address", ln.Listener.Addr().String()),
-				slog.String("url", fmt.Sprintf("http://%s/health", ln.Listener.Addr().String())))
-
-			api.logger.DebugContext(ctx,
-				"Deep health check endpoint available",
-				slog.String("method", "GET"),
-				slog.String("address", ln.Listener.Addr().String()),
-				slog.String("url", fmt.Sprintf("http://%s/health/deep", ln.Listener.Addr().String())))
+			api.logEndpoints(ctx, ln.Listener.Addr().String())
 			if err := server.Serve(ln.Listener); err != nil && err != http.ErrServerClosed {
 				errChan <- err
 			}
@@ -237,6 +228,20 @@ func (api *HTTPAPI) StartServer(ctx context.Context, port int, listen []string) 
 		close(errChan)
 	}()
 
+}
+
+func (api *HTTPAPI) logEndpoints(ctx context.Context, address string) {
+	if api.receiver != nil {
+		api.logger.InfoContext(ctx, "Accepting pushed data", "address", address, "url", fmt.Sprintf("http://%s/data/{bind}", address))
+		return
+	}
+	for _, e := range []struct{ message, method, path string }{
+		{"Decision endpoint available", "POST", "/decision/{namespace}/{policy}/{rule}"},
+		{"Health check endpoint available", "GET", "/health"},
+		{"Deep health check endpoint available", "GET", "/health/deep"},
+	} {
+		api.logger.DebugContext(ctx, e.message, "method", e.method, "address", address, "url", fmt.Sprintf("http://%s%s", address, e.path))
+	}
 }
 
 // StopServer shuts every listener's server down, letting in-flight requests

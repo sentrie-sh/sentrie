@@ -72,12 +72,12 @@ path = "/flags?env=prod"
 data = ["acme/authz/flags"]
 ```
 
-This loads `https://config.internal/v1/flags?env=prod` when Sentrie starts and then
+An `https` port loads the data. This one loads `https://config.internal/v1/flags?env=prod` when Sentrie starts and then
 every five minutes, and gives the JSON document to `data flags` of `acme/authz`.
 
 | Port key | Required | Meaning |
 |-----|------|---------|
-| `adapter` | yes | How data arrives. Only `"https"` exists today. |
+| `adapter` | yes | `"https"`. For the other one, see [Pushed data](#pushed-data). |
 | `url` | yes | Address of the source, without a user name, password, query or fragment. `http://` is accepted only for `localhost` and loopback addresses. |
 | `refresh` | yes | Time between the starts of two loads. At least `"1s"`. |
 | `timeout` | no | Limit on one load, from the request to the last byte. `"5s"` by default. |
@@ -96,7 +96,8 @@ traces call values that no bind delivers.
 
 ### How data is loaded
 
-- The answer must have status 200 and hold one JSON document of at most 16 MiB.
+- The answer must have status 200 and hold one JSON document of at most 16 MiB. A name
+  that occurs twice in an object is an error, as in every other kind of data.
   Redirects are not followed, so a token never reaches another host.
 - Every declaration checks the document against its own type. One that rejects it keeps
   its last value, and the others take the new one.
@@ -110,6 +111,53 @@ traces call values that no bind delivers.
 - Why a load failed is in the log. A decision's error says only that it failed, because
   API clients see it.
 
+### Pushed data
+
+A `push` port waits for writers to send the data to a running `serve`.
+
+```toml
+[port.entitlements_feed]
+adapter = "push"
+auth = { bearer = { env = "FEED_TOKEN" } }
+max_body = "10MB"
+
+[bind.entitlements]
+port = "entitlements_feed"
+data = ["acme/authz/entitlements"]
+```
+
+| Port key | Required | Meaning |
+|-----|------|---------|
+| `adapter` | yes | `"push"`. |
+| `auth` | yes | The variable that holds the token writers must present. `serve` does not start if it is not set. |
+| `max_body` | no | Largest request to accept, such as `"500KB"` or `"16MiB"`. `"16MiB"` by default. |
+
+A bind on a push port has no `path`: writers address it by its name.
+
+| Request | Effect |
+|-----|---------|
+| `PUT /data/<bind>` | The JSON document in the body becomes the dataset. |
+| `PATCH /data/<bind>` | Sets each top-level key of the JSON object in the body, and keeps the others. `null` is a value; it does not remove a key. |
+| `DELETE /data/<bind>/<key>` | Removes one top-level key, with a `/` in it written as `%2F`. It succeeds if there is none. The key `""` can only be removed with a `PUT`. |
+
+- `serve` takes writes on a listener of its own, set by `--data-listen` (`local`) and
+  `--data-port` (`7530`). It opens only if a bind uses a push port, serves plain HTTP
+  and answers nothing else.
+- Every request needs `Authorization: Bearer <token>`. A token can write only the binds
+  of the ports it belongs to.
+- The first write must be a `PUT`. Until then `PATCH` and `DELETE` get a 409, so that a
+  rule never takes a key that was not sent yet for one that does not exist.
+- A write is checked against the type of every declaration that the bind feeds. If one
+  rejects it, none takes it, and the writer gets a 422 that says why.
+- An accepted write answers with the new version, a number that counts the writes of the
+  bind. Traces and `/health/deep` show it. `max_age` counts from the last accepted write
+  of any key, so it shows that the writer is alive, not that each key is recent.
+- `serve` holds the data in memory only. After a restart, writers must send a `PUT` again,
+  so a dataset that grows by `PATCH` must stay below `max_body`. Until that `PUT`, a
+  declaration with a default answers from it, and `/health/deep` is healthy.
+- With several replicas, each needs every write. `/health/deep` answers 503 until data
+  without a default has arrived, so writers must reach replicas that are not ready.
+
 ### What a decision sees
 
 - `serve` starts at once and loads in the background. A rule that reads data with no
@@ -119,8 +167,10 @@ traces call values that no bind delivers.
   load has succeeded, and `serve` does not wait. `/health/deep` then stays healthy and
   shows the bind `default`. A default does not replace a loaded value that is older than
   its `max_age`. Leave the default out if the pack must not decide without the real data.
+- Nothing loads pushed data, so a rule that reads it before the first `PUT` does not
+  wait: it gets the default, or fails.
 - `exec` and `bench` load every bind once and wait before they evaluate. Data that does
-  not load has its default, with a warning. Without a default, the command fails.
+  not load, as pushed data never does there, has its default, with a warning. Without a default, the command fails.
   A `bench` run that lasts longer than a `max_age` fails too, since it does not load again.
 - `--data-file <file>` on `exec` and `bench` supplies data from a JSON object whose keys
   are full names of declarations. Its values win over defaults and binds and never go

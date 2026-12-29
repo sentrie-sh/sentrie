@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-// Package ports loads the datasets that a runfile binds to data declarations
-// and delivers them to the runtime's data store. Policies never fetch: they read
-// the store, and this package fills it.
+// Package ports gets the datasets that a runfile binds to data declarations, by
+// loading them or by taking what writers push, and delivers them to the runtime's
+// data store. Policies never fetch: they read the store, and this package fills
+// it.
 package ports
 
 import (
@@ -93,26 +94,31 @@ type feed struct {
 	source  source
 }
 
-// Loader loads the binds of one runfile.
+// Loader loads the binds of one runfile that are not pushed.
 type Loader struct {
-	feeds []*feed
+	feeds  []*feed
+	pushed []string // the binds that are
 }
 
-// New prepares the binds of rf. It reads the credentials they name through
-// getenv, and fails when one is not set.
+// New prepares the binds of rf. For those on a push port, see NewReceiver. It
+// reads the credentials they name through getenv, and fails when one is not set.
 func New(rf *runfile.Runfile, getenv func(string) string) (*Loader, error) {
 	l := &Loader{}
 	for _, name := range slices.Sorted(maps.Keys(rf.Binds)) {
 		b := rf.Binds[name]
 		p := rf.Ports[b.Port]
+		if p.Adapter == runfile.AdapterPush {
+			l.pushed = append(l.pushed, name)
+			continue
+		}
 		u, err := rf.URLOf(b)
 		if err != nil {
 			return nil, fmt.Errorf("[bind.%s]: %w", name, err)
 		}
 		token := ""
 		if p.Auth != nil {
-			if token = getenv(p.Auth.Bearer.Env); token == "" {
-				return nil, fmt.Errorf("[port.%s]: auth: environment variable %s is not set", b.Port, p.Auth.Bearer.Env)
+			if token, err = bearerToken(b.Port, p, getenv); err != nil {
+				return nil, err
 			}
 		}
 		l.feeds = append(l.feeds, &feed{
@@ -123,10 +129,20 @@ func New(rf *runfile.Runfile, getenv func(string) string) (*Loader, error) {
 	return l, nil
 }
 
+// bearerToken reads the token that the auth of a port names.
+func bearerToken(name string, p *runfile.Port, getenv func(string) string) (string, error) {
+	token := getenv(p.Auth.Bearer.Env)
+	if token == "" {
+		return "", fmt.Errorf("[port.%s]: auth: environment variable %s is not set", name, p.Auth.Bearer.Env)
+	}
+	return token, nil
+}
+
 // LoadOnce loads every bind and waits for all of them. Its error names each
-// bind that failed.
+// bind that failed, and each that is pushed: nobody can push to a command that
+// evaluates and exits.
 func (l *Loader) LoadOnce(ctx context.Context, store *runtime.DataStore) error {
-	errs := make([]error, len(l.feeds))
+	errs := make([]error, len(l.feeds), len(l.feeds)+len(l.pushed))
 	var wg sync.WaitGroup
 	for i, f := range l.feeds {
 		wg.Go(func() {
@@ -136,12 +152,15 @@ func (l *Loader) LoadOnce(ctx context.Context, store *runtime.DataStore) error {
 		})
 	}
 	wg.Wait()
+	for _, bind := range l.pushed {
+		errs = append(errs, fmt.Errorf("[bind.%s] gets its data by push, which only a running serve takes; use --data-file to supply it", bind))
+	}
 	return errors.Join(errs...)
 }
 
-// Start loads every bind now and then again after every refresh, until ctx
-// ends. It returns once the first loads are running, so that a decision made
-// after it waits for them.
+// Start loads every bind that is not pushed, now and then again after every
+// refresh, until ctx ends. It returns once the first loads are running, so that a
+// decision made after it waits for them.
 func (l *Loader) Start(ctx context.Context, store *runtime.DataStore) {
 	var running sync.WaitGroup
 	for _, f := range l.feeds {

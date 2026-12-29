@@ -28,7 +28,7 @@ Reads `sentrie.run.toml`, the operator's description of how a deployment runs a 
   - **Exceptions:** Syntax and type errors, with `line:column` where go-toml gives one; its panic on some mistyped values becomes an error; unknown tables and keys; the errors of `Capabilities.Validate`. `Load` names the path in every error.
 
 - **Signature:** `Runfile.Ports` / `Runfile.Binds`; `(*Runfile).URLOf(*Bind) -> (*url.URL, error)` (`runfile/ports.go`)
-  - **Behavior:** `Parse` has already checked them: the adapter is `https`, the URL is HTTPS (or HTTP to a loopback address) and holds no credentials, `refresh` is at least 1s, `timeout` is filled in (5s), each bind names an existing port, and no declaration is in two binds. Whether the pack declares the names is for [[ports]] to check. `URLOf` puts a bind's path under its port's URL.
+  - **Behavior:** `Parse` has already checked them: the adapter is `https` or `push`, and a port has only the keys of its adapter. On `https` the URL is HTTPS (or HTTP to a loopback address) and holds no credentials, `refresh` is at least 1s, `timeout` is filled in (5s). On `push` there is an `auth`, and `max_body` (`runfile/size.go`) is 0 when left out. Each bind names an existing port, and no declaration is in two binds. Whether the pack declares the names is for [[ports]] to check. `URLOf` puts a bind's path under its port's URL, for `https` only.
   - **Side Effects:** None.
   - **Exceptions:** Name the table. An error about a URL does not repeat it, in case someone wrote a password there.
 
