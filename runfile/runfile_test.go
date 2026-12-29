@@ -49,6 +49,7 @@ func (s *RunfileTestSuite) TestParseErrors() {
 	for _, c := range []struct{ name, src, want string }{
 		{"syntax", "[capabilities]\nbuiltins = [", "2:"},
 		{"type", "[capabilities]\nbuiltins = \"now\"", "2:"},
+		{"date for a list", "[capabilities]\nenv = 2026-01-01", "wrong type"},
 		{"section is not a table", "capabilities = true", "1:"},
 		{"section is a list of tables", "[[capabilities]]\nbuiltins = []", ""},
 		{"unknown table", "[port.x]\nadapter = \"https\"", `unknown table "port"; allowed: capabilities`},

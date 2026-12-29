@@ -237,6 +237,47 @@ func (s *CmdTestSuite) TestCommandsRejectABadRunfile() {
 	}
 }
 
+// A repeated or empty grant flag is refused rather than resolved, even when
+// SENTRIE_RUN names a runfile. An empty SENTRIE_RUN names none.
+func (s *CmdTestSuite) TestCommandsRejectAmbiguousGrantFlags() {
+	granting := s.writeRunfile(grantCmdGrant)
+	s.T().Setenv(constants.EnvRun, granting)
+	// The pack does not exist, so serve cannot start if a check is missing.
+	missing := filepath.Join(s.T().TempDir(), "no-such-pack")
+	for name, run := range map[string]func(context.Context, []string) error{
+		"exec": runExecCLI, "serve": runServeCLI, "bench": runBenchCLI, "validate": runValidateCLI,
+	} {
+		cases := map[string][]string{
+			"--run needs a file":            {"--run="},
+			"--run is given more than once": {"--run", granting, "--run", granting},
+		}
+		if name != "validate" {
+			cases["--dev-capabilities is given more than once"] = []string{"--dev-capabilities", "--dev-capabilities"}
+		}
+		args := []string{"--pack-location", missing}
+		if name == "exec" || name == "bench" {
+			args = append(args, "com/ex/pol/ok")
+		}
+		for want, flags := range cases {
+			s.Require().ErrorContains(run(s.T().Context(), append(slices.Clone(args), flags...)), want, name)
+		}
+		s.Require().ErrorContains(run(s.T().Context(), append(slices.Clone(args), "--run")), "--run needs a file", name)
+	}
+
+	s.T().Setenv(constants.EnvRun, "")
+	dir := s.writeTestPack(grantCmdPolicy)
+	s.Require().NoError(runValidateCLI(s.T().Context(), []string{"--pack-location", dir}))
+}
+
+func (s *CmdTestSuite) TestTheExamplePackRunfileGrantsWhatThePackUses() {
+	dir := filepath.Join("..", "example_pack")
+	var err error
+	s.captureStderr(func() {
+		err = runValidateCLI(s.T().Context(), []string{"--pack-location", dir, "--run", filepath.Join(dir, "sentrie.run.toml")})
+	})
+	s.Require().NoError(err)
+}
+
 func (s *CmdTestSuite) TestCommandsDocumentTheRunFlags() {
 	for name, run := range map[string]func(context.Context, []string) error{
 		"exec": runExecCLI, "serve": runServeCLI, "bench": runBenchCLI, "validate": runValidateCLI,

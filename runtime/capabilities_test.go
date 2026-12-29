@@ -144,6 +144,44 @@ policy other {
 	}
 }
 
+// A rule that fails before it begins evaluating, here because its module
+// throws at load, still reports the mark under --dev-capabilities, on a root
+// node that carries the error. Under a real grant it has no trace (#339).
+func (s *RuntimeTestSuite) TestDevCapabilitiesMarkRulesThatFailBeforeEvaluating() {
+	files := map[string]string{
+		"boom.ts": `export const x = 1; throw new Error("boom");`,
+		"policy.sentrie": `namespace com/ex
+policy pol {
+  use { x } from "./boom" as boom
+  rule ok = { yield true }
+  export decision of ok
+}
+`,
+	}
+	ctx := s.T().Context()
+	for name, grant := range map[string]*capabilities.Capabilities{
+		"dev capabilities": {Unrestricted: true},
+		"a real grant":     {LocalModules: true},
+	} {
+		exec := s.newTempPackExecutor(files, WithCapabilities(grant))
+		one, err := exec.ExecRule(ctx, "com/ex", "pol", "ok", nil)
+		s.Require().ErrorContains(err, "boom", name)
+		all, err := exec.ExecPolicy(ctx, "com/ex", "pol", nil)
+		s.Require().ErrorContains(err, "boom", name)
+		s.Require().Len(all, 1, name)
+
+		for _, out := range []*ExecutorOutput{one, all[0]} {
+			if !grant.Unrestricted {
+				s.Nil(out.RuleNode, name)
+				continue
+			}
+			s.Require().NotNil(out.RuleNode, name)
+			s.Equal(true, out.RuleNode.Meta["dev_capabilities"], name)
+			s.Contains(out.RuleNode.Err, "boom", name)
+		}
+	}
+}
+
 // With deterministic_js, Date.now inside module code reads the same pinned
 // execution clock as @sentrie/time.now (milliseconds against seconds, so the
 // check does not depend on the now() builtin's unit), and Math.random is
