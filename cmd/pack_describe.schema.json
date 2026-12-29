@@ -277,7 +277,9 @@
         "fqn",
         "item",
         "children",
-        "attachments"
+        "attachments",
+        "reads",
+        "referenced_by"
       ],
       "properties": {
         "describe_version": {
@@ -332,6 +334,65 @@
             "type": "string"
           },
           "description": "For a rule, the names of the attachments it is exported with, in source order; null for any other kind"
+        },
+        "reads": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "For a rule, what it reads from its own policy, in its body, when, default or attachments, directly or through the policy's lets; null for any other kind. What another rule reads is not repeated here. Each entry is the one the policy holds",
+          "required": [
+            "facts",
+            "data",
+            "rules"
+          ],
+          "properties": {
+            "facts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/fact"
+              },
+              "description": "Sorted by name"
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/policy_data"
+              },
+              "description": "Sorted as in the policy"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/rule"
+              },
+              "description": "Sorted by name"
+            }
+          }
+        },
+        "referenced_by": {
+          "type": "array",
+          "description": "Every place in the pack that references the item, sorted by fqn, kind and location: rules that read or import a rule, types and `with` clauses that name a shape, calls to a derive or its use as a value. An export is not a reference. For a policy or namespace, the references from outside it to something it holds",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "fqn",
+              "location"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The kind of item the reference is written in: rule, shape, derive or policy. A policy's facts, lets and data count as the policy. More kinds may be added"
+              },
+              "fqn": {
+                "type": "string"
+              },
+              "location": {
+                "$ref": "#/definitions/location"
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -352,6 +413,9 @@
                 "type": "array"
               },
               "attachments": {
+                "type": "null"
+              },
+              "reads": {
                 "type": "null"
               }
             }
@@ -375,6 +439,9 @@
               },
               "attachments": {
                 "type": "null"
+              },
+              "reads": {
+                "type": "null"
               }
             }
           }
@@ -397,6 +464,9 @@
               },
               "attachments": {
                 "type": "array"
+              },
+              "reads": {
+                "type": "object"
               }
             }
           }
@@ -419,6 +489,9 @@
               },
               "attachments": {
                 "type": "null"
+              },
+              "reads": {
+                "type": "null"
               }
             }
           }
@@ -440,6 +513,9 @@
                 "type": "null"
               },
               "attachments": {
+                "type": "null"
+              },
+              "reads": {
                 "type": "null"
               }
             }
@@ -804,83 +880,14 @@
         "facts": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "alias",
-              "type",
-              "required",
-              "has_default",
-              "location"
-            ],
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "The key a caller supplies the fact under"
-              },
-              "alias": {
-                "type": "string"
-              },
-              "type": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "required": {
-                "type": "boolean"
-              },
-              "has_default": {
-                "type": "boolean"
-              },
-              "location": {
-                "$ref": "#/definitions/location"
-              }
-            }
+            "$ref": "#/definitions/fact"
           }
         },
         "data": {
           "type": "array",
           "description": "Each read of data written in the policy itself, so a name may repeat. A read in the body of a derive appears only in the entry's read_by. Sorted by name, then target, alias (null first for both) and location",
           "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "target",
-              "alias",
-              "type",
-              "location"
-            ],
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "The name of the entry in the top-level data"
-              },
-              "target": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The fqn of the entry in the top-level data; null when the entry has none, and it is then the entry with this name and a null fqn"
-              },
-              "alias": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The name the policy gives it; null when it gives none"
-              },
-              "type": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The type the policy states; null when it states none"
-              },
-              "location": {
-                "$ref": "#/definitions/location"
-              }
-            }
+            "$ref": "#/definitions/policy_data"
           }
         },
         "uses": {
@@ -1015,6 +1022,81 @@
             "null"
           ],
           "description": "The declared type"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "required": [
+        "name",
+        "alias",
+        "type",
+        "required",
+        "has_default",
+        "location"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The key a caller supplies the fact under"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "has_default": {
+          "type": "boolean"
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        }
+      }
+    },
+    "policy_data": {
+      "type": "object",
+      "required": [
+        "name",
+        "target",
+        "alias",
+        "type",
+        "location"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the entry in the top-level data"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fqn of the entry in the top-level data; null when the entry has none, and it is then the entry with this name and a null fqn"
+        },
+        "alias": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name the policy gives it; null when it gives none"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The type the policy states; null when it states none"
         },
         "location": {
           "$ref": "#/definitions/location"

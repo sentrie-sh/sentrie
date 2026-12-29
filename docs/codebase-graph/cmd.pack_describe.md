@@ -18,6 +18,7 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
 | [[cmd]] | `CALLS` | `cmd.pack_describe` | `packDescribeCmd` passes the index `validatePack` returned. |
 | `cmd.pack_describe` | `READS_FROM` | [[index.index]] | Walks `Namespaces`, `Programs` and `Pack`; uses `ResolveWithBase` for a shape's base and `ImportTarget` for an import's policy. |
 | `cmd.pack_describe` | `READS_FROM` | [[index.shape]] | Reads fields after hydration, so composed fields are present and `DeclaredIn` names their origin. |
+| `cmd.pack_describe` | `CALLS` | [[index.references]] | `referenced_by` of an item, and what a rule reads. |
 | `cmd.pack_describe` | `CALLS` | [[format]] | `TypeRef` and `Expression` print types and constraint arguments as source text; `Statement` prints an item's declaration for the text format. |
 | `cmd.pack_describe` | `READS_FROM` | [[pack]] | Manifest identity, engine constraint, permissions, metadata and data paths. |
 
@@ -28,8 +29,8 @@ Turns a validated index into the document `sentrie pack describe` prints: what a
   - **Side Effects:** None.
   - **Exceptions:** A type or expression the formatter cannot print; a source file outside the pack root.
 
-- **Signature:** `describeItem(idx *index.Index, fqn, kind string) -> (*itemDescription, error)`
-  - **Behavior:** Reads the FQN by position: the whole path as a namespace, the last segment as a namespace's policy, shape or derive, or as a policy's rule, shape or derive. The document wraps the item's entry with its kind, a namespace's direct `children` and a rule's `attachments`.
+- **Signature:** `describeItem(ctx, idx *index.Index, fqn, kind string) -> (*itemDescription, error)`
+  - **Behavior:** Reads the FQN by position: the whole path as a namespace, the last segment as a namespace's policy, shape or derive, or as a policy's rule, shape or derive. The document wraps the item's entry with its kind, a namespace's direct `children`, a rule's `attachments` and `reads`, and `referenced_by`. `reads` follows the policy's lets but not other rules, and holds the policy's own entries. `referenced_by` attributes a policy's facts, lets and data to the policy; for a namespace or policy it holds the references from outside it to something it holds.
   - **Side Effects:** None. The text format reads the item's source file when it prints the declaration.
   - **Exceptions:** An FQN with an empty segment; one that names nothing, with the longest part that resolves and what that holds; one that names several items, unless `kind` picks one; a `kind` none of them has.
 

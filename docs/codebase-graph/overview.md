@@ -279,6 +279,7 @@ graph TD
 - [[index.resolve]] - symbol resolution
 - [[index.segments]] - path segment resolution
 - [[index.self_reference]] - scoped rule and let self-reference check
+- [[index.references]] - reference walk for `pack describe`
 - [[index.shape_refs]] - static shape name check
 - [[index.typeref_walk]] - type ref position walk
 - [[index.validate]] - whole-index validation

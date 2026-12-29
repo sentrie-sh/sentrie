@@ -2,5 +2,7 @@ rule acme/access/gate/within
 pack         describe-fixture 2.1.0
 location     access.sentrie:50:3
 type         boolean
+reads        fact who: Account as account (required)
+used by      rule acme/access/gate/Verdict (access.sentrie:52:18)
 
 rule within: boolean = not over(account.limit, double(50))

@@ -4,6 +4,10 @@ location     access.sentrie:53:3
 type         boolean
 attachments  reason
              area
+reads        fact region: Region (optional, has default)
+             rule Verdict
+             rule known
+used by      rule acme/access/audit/gate (checks/audit.sentrie:10:15)
 
 rule allow: boolean = default false when known {
   yield Verdict

@@ -21,5 +21,57 @@
   "attachments": [
     "reason",
     "area"
+  ],
+  "reads": {
+    "facts": [
+      {
+        "name": "region",
+        "alias": "region",
+        "type": "Region",
+        "required": false,
+        "has_default": true,
+        "location": {
+          "file": "access.sentrie",
+          "line": 36,
+          "column": 3
+        }
+      }
+    ],
+    "data": [],
+    "rules": [
+      {
+        "name": "Verdict",
+        "fqn": "acme/access/gate/Verdict",
+        "exported": true,
+        "type": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 52,
+          "column": 3
+        }
+      },
+      {
+        "name": "known",
+        "fqn": "acme/access/gate/known",
+        "exported": false,
+        "type": null,
+        "location": {
+          "file": "access.sentrie",
+          "line": 51,
+          "column": 3
+        }
+      }
+    ]
+  },
+  "referenced_by": [
+    {
+      "kind": "rule",
+      "fqn": "acme/access/audit/gate",
+      "location": {
+        "file": "checks/audit.sentrie",
+        "line": 10,
+        "column": 15
+      }
+    }
   ]
 }

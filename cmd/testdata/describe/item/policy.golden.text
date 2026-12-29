@@ -16,6 +16,7 @@ rules        known
              within: boolean
 exports      Verdict
              allow: boolean attach reason, area
+used by      rule acme/access/audit/gate (checks/audit.sentrie:10:15)
 
 policy gate {
   title "Access gate"

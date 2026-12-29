@@ -22,12 +22,13 @@ A best-effort static type inferencer: given an expression and a lexical scope, i
 | `index.builtin_kind` | `READS_FROM` | [[index.derive]] | Seeds the derive scope from lambda params and the `DefineShort` snapshot. |
 | `index.builtin_kind` | `READS_FROM` | [[index.shape]] | Hops through `Model.Fields` to type field-access chains. |
 | `index.builtin_kind` | `CALLS` | [[index.shape]] | `lookupShapeFieldTypeReadOnly` takes a `with` parent from `ResolveWithBase`, the resolution hydration uses. |
-| [[index.builtin_check]] | `CALLS` | [[index.builtin_kind]] | Its sole consumer. |
+| [[index.builtin_check]] | `CALLS` | [[index.builtin_kind]] | Resolves argument kinds. |
+| [[index.references]] | `CALLS` | [[index.builtin_kind]] | `resolveDeclaration` reads the scope, `lambdas` and `owner`. |
 
 ## 3. Interface Contracts & Public Surface
 
-- **Signature:** `kindCheckCtx` - `{ idx, policy, derive, scope map[string]bindingInfo }` / `bindingInfo` - `{ kindKnown, kind, typeRef, lambda, derive, letInit }`
-  - **Behavior:** `bindingInfo` records everything known about a name: a resolved kind, a type annotation, a lambda or derive body for arity checks, or a let initializer to infer from lazily.
+- **Signature:** `kindCheckCtx` - `{ idx, policy, derive, scope map[string]bindingInfo, lambdas, owner }` / `bindingInfo` - `{ kindKnown, kind, typeRef, lambda, derive, letInit }`
+  - **Behavior:** `bindingInfo` records everything known about a name: a resolved kind, a type annotation, a lambda or derive body for arity checks, or a let initializer to infer from lazily. `lambdas` are the enclosing lambdas, whose parameters a block let does not hide at runtime, and `owner` is the declaration the expression is written in; only [[index.references]] reads them.
   - **Side Effects:** N/A.
   - **Exceptions:** N/A.
 
@@ -37,7 +38,7 @@ A best-effort static type inferencer: given an expression and a lexical scope, i
   - **Exceptions:** None.
 
 - **Signature:** `(*kindCheckCtx).bindLet(vd)` / `pushLambdaScope(lam) -> *kindCheckCtx` / `cloneBindingScope(scope)`
-  - **Behavior:** Scope extension. `pushLambdaScope` returns a **copy** of the context with a cloned scope, so sibling branches never see each other's bindings.
+  - **Behavior:** Scope extension. `pushLambdaScope` returns a **copy** of the context with a cloned scope and `lam` added to `lambdas`, so sibling branches never see each other's bindings.
   - **Side Effects:** `bindLet` mutates the receiver's scope, which is why callers clone first.
   - **Exceptions:** None.
 

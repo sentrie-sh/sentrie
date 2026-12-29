@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,11 +86,14 @@ func (s *CmdTestSuite) TestPackDescribeItemMatchesSchema() {
 				s.Require().NoError(err)
 				s.False(result.Valid(), "an entry without its location")
 
-				// children and attachments are null for exactly the other kinds.
-				for _, field := range []string{"children", "attachments"} {
+				// children, attachments and reads are null for exactly the other kinds.
+				for field, empty := range map[string]any{
+					"children": []any{}, "attachments": []any{},
+					"reads": map[string]any{"facts": []any{}, "data": []any{}, "rules": []any{}},
+				} {
 					s.Require().NoError(json.Unmarshal([]byte(out), &doc))
 					if doc[field] == nil {
-						doc[field] = []any{}
+						doc[field] = empty
 					} else {
 						doc[field] = nil
 					}
@@ -284,4 +288,127 @@ func (s *CmdTestSuite) TestPackDescribeItemDeclarationKeepsTheSourceLayout() {
 func (s *CmdTestSuite) TestPackDescribeItemKeepsHeredocWhitespace() {
 	dir := s.writeTestPack("namespace a\npolicy p {\n  rule r = <<<T\n\tindented  \nT\n  export decision of r\n}\n")
 	s.Contains(s.describe(dir, "a/p/r"), "\n\tindented  \n")
+}
+
+// referencesPack covers what a rule reads through lets, and references between
+// policies and namespaces.
+func (s *CmdTestSuite) referencesPack() string {
+	s.T().Helper()
+	dir := s.writeTestPack(`namespace a/b
+shape User { id: string }
+shape Admin with User { level: number }
+export shape User
+derive twice = (n: number): number => { yield n * 2 }
+export derive twice
+
+policy p {
+  fact who: User as user
+  fact unused: string
+  fact limit?: number default twice(2)
+  let level = twice(limit)
+  let deep = { let user = 1 yield level + user }
+  rule base = deep > 1
+  rule top = default false when base { yield user.id == "x" }
+  rule lone = true
+  export decision of top
+    attach note as level
+}
+`)
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "other.sentrie"), []byte(`namespace c
+policy q {
+  fact u: a/b/User
+  rule r = import decision top from a/b/p with who as u with unused as "x"
+  rule n = a/b/twice(1) == 2
+  export decision of r
+  export decision of n
+}
+`), 0o600))
+	return dir
+}
+
+func (s *CmdTestSuite) TestPackDescribeRuleReads() {
+	dir := s.referencesPack()
+	for fqn, want := range map[string][]string{
+		// deep's own let named user does not hide the fact: the runtime reads facts first.
+		"a/b/p/base": {"fact limit", "fact who"},
+		"a/b/p/top":  {"fact limit", "fact who", "rule base"},
+		"a/b/p/lone": {},
+		"c/q/r":      {"fact u"},
+		"c/q/n":      {},
+	} {
+		s.Run(fqn, func() {
+			var doc struct {
+				Reads map[string][]struct{ Name string }
+			}
+			s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, fqn, "--format", "json")), &doc))
+			got := []string{}
+			for _, group := range []string{"facts", "data", "rules"} {
+				for _, entry := range doc.Reads[group] {
+					got = append(got, strings.TrimSuffix(group, "s")+" "+entry.Name)
+				}
+			}
+			s.Equal(want, got)
+		})
+	}
+	s.Contains(s.describe(describeFixture, "acme/access/gate/within"), "reads        fact who: Account as account (required)\n")
+}
+
+func (s *CmdTestSuite) TestPackDescribeReferencedBy() {
+	dir := s.referencesPack()
+	for fqn, want := range map[string][]string{
+		"a/b/User":   {"shape a/b/Admin policy.sentrie:3:18", "policy a/b/p policy.sentrie:9:13", "policy c/q other.sentrie:3:11"},
+		"a/b/twice":  {"policy a/b/p policy.sentrie:11:31", "policy a/b/p policy.sentrie:12:15", "rule c/q/n other.sentrie:5:12"},
+		"a/b/p/base": {"rule a/b/p/top policy.sentrie:15:33"},
+		"a/b/p/top":  {"rule c/q/r other.sentrie:4:12"},
+		"a/b/p/lone": {}, // read by nothing
+		"a/b/p":      {"rule c/q/r other.sentrie:4:12"},
+		"a/b":        {"policy c/q other.sentrie:3:11", "rule c/q/n other.sentrie:5:12", "rule c/q/r other.sentrie:4:12"},
+		"c":          {},
+	} {
+		s.Run(fqn, func() {
+			var doc struct {
+				ReferencedBy []itemReference `json:"referenced_by"`
+			}
+			s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, fqn, "--format", "json")), &doc))
+			got := []string{}
+			for _, r := range doc.ReferencedBy {
+				got = append(got, fmt.Sprintf("%s %s %s:%d:%d", r.Kind, r.FQN, r.Location.File, r.Location.Line, r.Location.Column))
+			}
+			s.Equal(want, got)
+		})
+	}
+	s.Contains(s.describe(dir, "a/b/p/top"), "used by      rule c/q/r (other.sentrie:4:12)\n")
+}
+
+// Data is read like a fact, lambda lets that call each other are each followed
+// once, and a derive is named as the place of its own references.
+func (s *CmdTestSuite) TestPackDescribeReadsThroughRecursiveLets() {
+	dir := s.writeDataPackDir("roles = \"roles.json\"\n", map[string]string{
+		"roles.json": `{}`,
+		"policy.sentrie": `namespace a
+derive one = (n: number): number => { yield n }
+derive two = (n: number): number => { yield one(n) }
+policy p {
+  fact limit: number
+  data roles
+  let ping = (n: number) => { yield n == 0 or pong(n - 1) }
+  let pong = (n: number) => { yield ping(n) and roles is defined }
+  rule r = ping(limit)
+  export decision of r
+}
+`,
+	})
+	var doc struct {
+		Reads        map[string][]struct{ Name string }
+		ReferencedBy []itemReference `json:"referenced_by"`
+	}
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "a/p/r", "--format", "json")), &doc))
+	s.Require().Len(doc.Reads["facts"], 1)
+	s.Equal("limit", doc.Reads["facts"][0].Name)
+	s.Require().Len(doc.Reads["data"], 1)
+	s.Equal("roles", doc.Reads["data"][0].Name)
+
+	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "a/one", "--format", "json")), &doc))
+	s.Require().Len(doc.ReferencedBy, 1)
+	s.Equal("derive a/two", doc.ReferencedBy[0].Kind+" "+doc.ReferencedBy[0].FQN)
 }

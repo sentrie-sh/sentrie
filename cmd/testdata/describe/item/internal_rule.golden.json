@@ -18,5 +18,34 @@
     }
   },
   "children": null,
-  "attachments": []
+  "attachments": [],
+  "reads": {
+    "facts": [
+      {
+        "name": "who",
+        "alias": "account",
+        "type": "Account",
+        "required": true,
+        "has_default": false,
+        "location": {
+          "file": "access.sentrie",
+          "line": 35,
+          "column": 3
+        }
+      }
+    ],
+    "data": [],
+    "rules": []
+  },
+  "referenced_by": [
+    {
+      "kind": "rule",
+      "fqn": "acme/access/gate/Verdict",
+      "location": {
+        "file": "access.sentrie",
+        "line": 52,
+        "column": 18
+      }
+    }
+  ]
 }

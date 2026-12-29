@@ -18,6 +18,10 @@ type kindCheckCtx struct {
 	policy *Policy
 	derive *Derive
 	scope  map[string]bindingInfo
+	// lambdas are the enclosing lambdas. A block let named like a parameter of
+	// one replaces it in scope, but does not hide it at runtime.
+	lambdas []*ast.LambdaExpression
+	owner   any // the declaration the expression is written in, see Reference.From
 }
 
 type bindingInfo struct {
@@ -168,6 +172,7 @@ func (k *kindCheckCtx) pushLambdaScope(lam *ast.LambdaExpression) *kindCheckCtx 
 	}
 	child := *k
 	child.scope = scope
+	child.lambdas = append(slices.Clip(k.lambdas), lam)
 	return &child
 }
 

@@ -109,7 +109,7 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if fqn != "" {
-		doc, err := describeItem(idx, fqn, input.Kind)
+		doc, err := describeItem(ctx, idx, fqn, input.Kind)
 		if err != nil {
 			return err
 		}
