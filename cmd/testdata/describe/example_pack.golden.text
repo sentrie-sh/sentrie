@@ -1,0 +1,71 @@
+example-pack 1.2.3   engine >=0.0.5
+description  Organization policies across all teams
+license      MIT
+repository   https://github.com/my-org/org-policies
+authors      Alice Robinson <alice@example.com>
+             Bob Smith <bob@example.com>
+             John Doe <john@example.com>
+permissions  env: AWS_PROFILE, AWS_REGION (enforced)
+             fs_read: ./data/**, /etc/ssl/certs/** (declared, not enforced)
+             net: https://api.example.com, https://sts.amazonaws.com (declared, not enforced)
+
+sh/sentrie/example
+  shape User { role: string, status: string }
+  policy jsglobalpolicy
+    facts        data: string (optional, has default)
+                 price: number (optional, has default)
+    uses         @sentrie/js as json (builtin)
+                 @sentrie/json as jsonUtil (builtin)
+                 @sentrie/js as math (builtin)
+                 @sentrie/js as str (builtin)
+    exports      processData
+  policy user_access
+    facts        user: User (required)
+    exports      allow_admin attach the_float, the_number, the_list, the_dict, the_string, the_bool, the_null, the_trinary_true, the_trinary_false
+                 allow_user
+  policy var_test
+    uses         @sentrie/time as time (builtin)
+                 ./user as user (local)
+    shapes       shape Positive100 number @min(0) @max(100)
+    exports      errorRule
+                 test
+                 w
+
+sh/sentrie/example/pipeline
+  policy basics
+    facts        input: string (optional, has default)
+    exports      has_content
+
+sh/sentrie/example/pipeline/memoized
+  policy memoized_pipeline
+    facts        input: string (optional, has default)
+    uses         @sentrie/hash as hash (builtin)
+    exports      digest_length_memoized
+
+sh/sentrie/example/pipeline/module
+  policy module_pipeline
+    facts        input: string (optional, has default)
+    uses         @sentrie/hash as hash (builtin)
+    exports      digest_available
+                 digest_length
+
+sh/sentrie/example/pipeline/placeholder
+  policy placeholder_pipeline
+    facts        input: string (optional, has default)
+                 needle: string (optional, has default)
+    uses         @sentrie/js as str (builtin)
+    exports      duplicated
+                 replaced
+
+sh/sentrie/example/shapes
+  shape User { age?: number, name: string, parent: User }
+  policy example
+    shapes       shape User string @length(10)
+    exports      allow
+
+user_management
+  shape User { role: string, status: string }
+  policy user_access
+    facts        user: User (required)
+    exports      allow_admin
+                 allow_user
