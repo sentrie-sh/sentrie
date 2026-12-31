@@ -83,7 +83,7 @@ func main() {
 	if err := cmd.Execute(ctx, cli, os.Args); err != nil {
 		// On stderr, so stdout stays parseable: exec --output json prints every
 		// rule's result and still fails when a rule failed (#143).
-		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %s\n", cmd.Printable(err.Error()))
 		exitCode = 1
 	}
 	os.Exit(exitCode)
@@ -128,7 +128,7 @@ func setupDefaultLogger(version string) *slog.Logger {
 		}
 	}
 
-	logHandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	logHandler := slog.NewJSONHandler(cmd.JSONWriter(os.Stdout), &slog.HandlerOptions{
 		AddSource: true,
 		Level:     &logLevel,
 	}).WithAttrs(attrs)

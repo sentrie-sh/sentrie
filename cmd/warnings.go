@@ -22,7 +22,7 @@ func printNondeterminismWarnings(ctx context.Context, w io.Writer, idx *index.In
 		return err
 	}
 	for _, warning := range warnings {
-		if _, err := fmt.Fprintf(w, "warning: %s\n", warning.String()); err != nil {
+		if _, err := fmt.Fprintf(w, "warning: %s\n", oneLine(warning)); err != nil {
 			return err
 		}
 	}

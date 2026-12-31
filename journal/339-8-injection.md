@@ -8,3 +8,10 @@
   - `exec` prints values and error details as they are. A name with a line break and `\x1b[2J` clears the screen and prints a line that looks like the result of another rule.
   - An object with the key `__proto__` reaches JavaScript modules. A module that copies it with `Object.assign` or a deep merge gets an object that inherits what the attacker put there, such as `admin: true`. It ends with the call, since every call has a fresh VM.
 - Plan: print only text that cannot change the terminal, and take the two ways to an object's prototype out of the VMs.
+
+### 15:55 - Both gaps closed
+- Table output, warnings and the final error go through `xerr.Excerpt`, without cutting values. Escaping as `\x1b` was the alternative. It would also change harmless values, since a backslash then needs escaping.
+- JSON output and the log keep every value. They write what `encoding/json` leaves alone, such as U+009B and the marks that reverse text, as `\u` escapes.
+- In the VMs, `__proto__` is a name like any other, and `Object.prototype` takes no new properties. Refusing such keys in facts was the alternative, but `constructor` is a fair key in data and leads to the same place.
+- Not done: freezing all built-in prototypes. A module that adds to `Array.prototype` works today, and assigning `toString` to an object would fail.
+- Checked and left as they are: refs, paths and tokens of the ports (the runfile and `net/http` refuse line breaks), HTTP answers (JSON with its content type), no shell, no templates.

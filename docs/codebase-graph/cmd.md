@@ -28,6 +28,7 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
 | `cmd` | `CALLS` | [[runtime.executor]] | `NewExecutor`, then `ExecPolicy` / `ExecRule`; `bench` calls them in a timed loop. |
 | `cmd` | `CALLS` | [[api.http]] | `serve` constructs and drives the HTTP API. |
 | `cmd` | `LAYERED_ON` | [[pack]] | `init` constructs and TOML-encodes a new pack manifest. |
+| `cmd` | `CALLS` | [[xerr]] | `output.go` prints values, errors and warnings through `Excerpt`, so that text from facts, data or a pack cannot change the terminal. `JSONWriter` escapes such characters in JSON. |
 | [[main]] | `CALLS` | `cmd` | `Setup` builds the CLI; `Execute` runs it. |
 
 ## 3. Interface Contracts & Public Surface

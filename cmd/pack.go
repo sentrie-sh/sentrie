@@ -91,7 +91,7 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 }
 
 func writePackJSON(w io.Writer, doc *packDescription) error {
-	enc := json.NewEncoder(w)
+	enc := json.NewEncoder(JSONWriter(w))
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false) // keep ">=0.0.5" readable
 	return enc.Encode(doc)
