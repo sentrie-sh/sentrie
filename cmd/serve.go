@@ -173,7 +173,12 @@ func serveCmd(ctx context.Context, args []string) error {
 	for _, d := range ports.Unfed(rf, idx) {
 		fmt.Fprintf(os.Stderr, "warning: data '%s' has no default and no bind; every rule that reads it fails, and /health/deep reports 503\n", d.FQN)
 	}
-	data.Start(ctx, exec.Data())
+	loadCtx, stopLoading := context.WithCancel(ctx)
+	defer func() {
+		stopLoading()
+		data.Wait()
+	}()
+	data.Start(loadCtx, exec.Data())
 
 	server := api.NewHTTPAPI(exec,
 		api.WithRequestTimeout(evalTimeout),

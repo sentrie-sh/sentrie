@@ -13,18 +13,24 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // The transports of a port.
 const (
 	AdapterHTTPS = "https" // Sentrie loads the data, again and again
+	AdapterGit   = "git"   // the same, from a branch or tag of a repository
 	AdapterPush  = "push"  // writers send the data to a running serve
 )
 
-// DefaultTimeout bounds one load of a port that sets no timeout. It is below
-// the default evaluation deadline, so a decision that waits for a source that
-// hangs fails with that reason instead of running out of time.
-const DefaultTimeout = 5 * time.Second
+// Bounds on one load of a port that sets no timeout. DefaultTimeout is below the
+// default evaluation deadline, so a decision that waits for a source that hangs
+// fails with that reason instead of running out of time. A git load takes several
+// round trips, and that long may not be enough for it.
+const (
+	DefaultTimeout    = 5 * time.Second
+	DefaultGitTimeout = 30 * time.Second
+)
 
 // minRefresh keeps a typo such as "1ms" from flooding the source.
 const minRefresh = time.Second
@@ -40,19 +46,29 @@ type Port struct {
 	Adapter string `toml:"adapter"`
 	Auth    *Auth  `toml:"auth"`
 
-	// Of an https port.
+	// Of an https or git port.
 	URL     string   `toml:"url"`
 	Refresh Duration `toml:"refresh"`
-	Timeout Duration `toml:"timeout"` // DefaultTimeout when left out
+	Timeout Duration `toml:"timeout"` // the adapter's default when left out
+
+	// Of a git port: a branch or tag, or a full name such as "refs/heads/main".
+	Ref string `toml:"ref"`
 
 	// Of a push port.
 	MaxBody Size `toml:"max_body"` // 0 when left out
 }
 
-// Auth is what Sentrie sends to the source of an https port, and what the
-// writers of a push port must present.
+// Auth is what Sentrie sends to the source of an https or git port, and what the
+// writers of a push port must present. One of its fields is set.
 type Auth struct {
 	Bearer *Secret `toml:"bearer"`
+	Basic  *Basic  `toml:"basic"` // only of a git port
+}
+
+// Basic is a user name and password. Git hosts take a token as the password.
+type Basic struct {
+	User     string  `toml:"user"`
+	Password *Secret `toml:"password"`
 }
 
 // Secret names the environment variable that holds a credential. The value is
@@ -62,7 +78,8 @@ type Secret struct {
 }
 
 // Bind is one dataset: where it is on a port, and the data declarations it
-// feeds, by full name. On a push port it has no path.
+// feeds, by full name. On a git port the path is that of a file in the
+// repository, and on a push port there is none.
 type Bind struct {
 	Port string   `toml:"port"`
 	Path string   `toml:"path"`
@@ -125,25 +142,57 @@ func (r *Runfile) checkPorts() error {
 func (p *Port) check() error {
 	switch p.Adapter {
 	case AdapterHTTPS:
-		if err := p.checkHTTPS(); err != nil {
+		if err := p.checkPull(DefaultTimeout); err != nil {
 			return err
+		}
+	case AdapterGit:
+		if err := p.checkPull(DefaultGitTimeout); err != nil {
+			return err
+		}
+		if err := checkRef(p.Ref); err != nil {
+			return fmt.Errorf("ref: %w", err)
 		}
 	case AdapterPush:
 		if err := p.checkPush(); err != nil {
 			return err
 		}
 	case "":
-		return fmt.Errorf("adapter is missing; use %q or %q", AdapterHTTPS, AdapterPush)
+		return fmt.Errorf("adapter is missing; use %q, %q or %q", AdapterHTTPS, AdapterGit, AdapterPush)
 	default:
-		return fmt.Errorf("adapter: %q is not supported; use %q or %q", p.Adapter, AdapterHTTPS, AdapterPush)
+		return fmt.Errorf("adapter: %q is not supported; use %q, %q or %q", p.Adapter, AdapterHTTPS, AdapterGit, AdapterPush)
 	}
-	// The text is not repeated: it may be the token itself, written here by
-	// mistake.
-	if p.Auth != nil && (p.Auth.Bearer == nil || !envName.MatchString(p.Auth.Bearer.Env)) {
-		return errors.New("auth: write { bearer = { env = \"NAME\" } }, where NAME is the environment variable that holds the token")
+	if p.Ref != "" && p.Adapter != AdapterGit {
+		return errors.New("ref: only a git port has one")
+	}
+	if p.Auth != nil {
+		if err := p.Auth.check(p.Adapter == AdapterGit); err != nil {
+			return fmt.Errorf("auth: %w", err)
+		}
 	}
 	return nil
 }
+
+// check does not repeat the text of a bad variable name: it may be the token
+// itself, written there by mistake.
+func (a *Auth) check(basicAllowed bool) error {
+	switch {
+	case a.Basic != nil && !basicAllowed:
+		return errors.New("basic: only a git port has it; use bearer")
+	case a.Basic != nil && a.Bearer != nil:
+		return errors.New("use either bearer or basic")
+	case a.Basic != nil && (a.Basic.User == "" || strings.ContainsFunc(a.Basic.User, notInUser)):
+		return errors.New("basic: user must be a name without \":\" or control characters")
+	case a.Basic != nil && !a.Basic.Password.valid():
+		return errors.New("basic: write { user = \"USER\", password = { env = \"NAME\" } }, where NAME is the environment variable that holds the password or token")
+	case a.Basic == nil && !a.Bearer.valid():
+		return errors.New("write { bearer = { env = \"NAME\" } }, where NAME is the environment variable that holds the token")
+	}
+	return nil
+}
+
+func (s *Secret) valid() bool { return s != nil && envName.MatchString(s.Env) }
+
+func notInUser(r rune) bool { return r == ':' || unicode.IsControl(r) }
 
 func (p *Port) checkPush() error {
 	switch {
@@ -159,7 +208,8 @@ func (p *Port) checkPush() error {
 	return nil
 }
 
-func (p *Port) checkHTTPS() error {
+// checkPull checks what the ports that Sentrie loads from have in common.
+func (p *Port) checkPull(timeout time.Duration) error {
 	if p.MaxBody != 0 {
 		return errors.New("max_body: only a push port has one")
 	}
@@ -173,7 +223,7 @@ func (p *Port) checkHTTPS() error {
 		return fmt.Errorf("refresh: %s is shorter than the minimum of %s", refresh, minRefresh)
 	}
 	if p.Timeout == 0 {
-		p.Timeout = Duration(DefaultTimeout)
+		p.Timeout = Duration(timeout)
 	}
 	return nil
 }
@@ -189,12 +239,19 @@ func (r *Runfile) checkBind(name string, b *Bind) error {
 	case r.Ports[b.Port] == nil:
 		return fmt.Errorf("port: there is no [port.%s]", b.Port)
 	}
-	if r.Ports[b.Port].Adapter == AdapterPush {
+	switch r.Ports[b.Port].Adapter {
+	case AdapterPush:
 		if b.Path != "" {
 			return errors.New("path: a bind on a push port has none; its name is its address")
 		}
-	} else if _, err := parseBindPath(b.Path); err != nil {
-		return fmt.Errorf("path: %w", err)
+	case AdapterGit:
+		if err := checkFilePath(b.Path); err != nil {
+			return fmt.Errorf("path: %w", err)
+		}
+	default:
+		if _, err := parseBindPath(b.Path); err != nil {
+			return fmt.Errorf("path: %w", err)
+		}
 	}
 	if len(b.Data) == 0 {
 		return errors.New("data is missing; it lists the declarations to feed, such as \"acme/authz/teams\"")
@@ -245,6 +302,37 @@ func parseBindPath(text string) (*url.URL, error) {
 		}
 	}
 	return u, nil
+}
+
+// checkFilePath checks the path of a file in a repository.
+func checkFilePath(text string) error {
+	if text == "" {
+		return errors.New("is missing; it names a file in the repository, such as \"data/teams.json\"")
+	}
+	for segment := range strings.SplitSeq(text, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return errors.New("must be a plain path from the top of the repository, such as \"data/teams.json\"")
+		}
+	}
+	if strings.ContainsFunc(text, unicode.IsControl) {
+		return errors.New("must not contain control characters")
+	}
+	return nil
+}
+
+// checkRef refuses what git does not take as the name of a branch or tag, since
+// some of it, such as "*" or "+a:b", means something else to the git command.
+func checkRef(text string) error {
+	switch {
+	case text == "":
+		return errors.New("is missing; it names the branch or tag to load, such as \"main\"")
+	case strings.HasPrefix(text, "-"), strings.HasPrefix(text, "+"),
+		strings.ContainsAny(text, " ~^:?*[\\"), strings.ContainsFunc(text, unicode.IsControl),
+		strings.Contains(text, ".."), strings.Contains(text, "@{"), strings.Contains(text, "//"),
+		strings.HasPrefix(text, "/"), strings.HasSuffix(text, "/"):
+		return fmt.Errorf("%q is not the name of a branch or tag", text)
+	}
+	return nil
 }
 
 func isLoopback(host string) bool {

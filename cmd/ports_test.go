@@ -8,13 +8,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
+	"time"
 )
 
 const portsCmdPolicy = `namespace com/ex
@@ -432,4 +436,71 @@ func (s *CmdTestSuite) TestExecAndBenchStoppedDuringALoadDoNotFallBack() {
 		cancel()
 		server.Close()
 	}
+}
+
+// serve waits for the loads that it cancels, so that a shutdown leaves nothing
+// of a git load on disk.
+func (s *CmdTestSuite) TestServeCleansUpAHangingGitLoad() {
+	if _, err := exec.LookPath("git"); err != nil {
+		s.T().Skip("no git command")
+	}
+	s.signalTestBinary() // built before TMPDIR changes, which its directory would follow
+	dir := s.T().TempDir()
+	s.T().Setenv("TMPDIR", dir)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	s.T().Cleanup(func() {
+		server.CloseClientConnections()
+		server.Close()
+	})
+	run := filepath.Join(s.T().TempDir(), "sentrie.run.toml")
+	s.Require().NoError(os.WriteFile(run, fmt.Appendf(nil, "[port.g]\nadapter = \"git\"\nurl = %q\nref = \"main\"\nrefresh = \"1h\"\n"+
+		"[bind.b]\nport = \"g\"\npath = \"x.json\"\ndata = [\"com/ex/feed\"]\n", server.URL), 0o600))
+	sp := s.startServePack(s.portsPack(), "--run", run)
+	left := func() []string {
+		found, err := filepath.Glob(filepath.Join(dir, "sentrie-git-*"))
+		s.Require().NoError(err)
+		return found
+	}
+	s.Require().Eventually(func() bool { return len(left()) == 1 }, 10*time.Second, 10*time.Millisecond)
+
+	s.Require().NoError(sp.cmd.Process.Signal(syscall.SIGTERM))
+	select {
+	case <-sp.exited:
+	case <-time.After(20 * time.Second):
+		s.FailNow("serve did not stop", sp.logs.String())
+	}
+	s.Require().NoError(sp.err, sp.logs.String())
+	s.Empty(left())
+}
+
+// The same on the way out of a serve that cannot listen, where only serve
+// itself cancels the loads.
+func (s *CmdTestSuite) TestServeThatCannotListenCleansUpAHangingGitLoad() {
+	if _, err := exec.LookPath("git"); err != nil {
+		s.T().Skip("no git command")
+	}
+	dir := s.T().TempDir()
+	s.T().Setenv("TMPDIR", dir)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	s.T().Cleanup(func() {
+		server.CloseClientConnections()
+		server.Close()
+	})
+	run := filepath.Join(s.T().TempDir(), "sentrie.run.toml")
+	s.Require().NoError(os.WriteFile(run, fmt.Appendf(nil, "[port.g]\nadapter = \"git\"\nurl = %q\nref = \"main\"\nrefresh = \"1h\"\n"+
+		"[bind.b]\nport = \"g\"\npath = \"x.json\"\ndata = [\"com/ex/feed\"]\n", server.URL), 0o600))
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = taken.Close() })
+	_, port, err := net.SplitHostPort(taken.Addr().String())
+	s.Require().NoError(err)
+
+	pack := s.portsPack()
+	s.captureStderr(func() {
+		err = runServeCLI(s.T().Context(), []string{"--pack-location", pack, "--run", run, "--http-listen", "127.0.0.1", "--http-port", port})
+	})
+	s.Require().ErrorContains(err, "--http-port")
+	left, err := filepath.Glob(filepath.Join(dir, "sentrie-git-*"))
+	s.Require().NoError(err)
+	s.Empty(left)
 }

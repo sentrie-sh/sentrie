@@ -77,7 +77,7 @@ every five minutes, and gives the JSON document to `data flags` of `acme/authz`.
 
 | Port key | Required | Meaning |
 |-----|------|---------|
-| `adapter` | yes | `"https"`. For the other one, see [Pushed data](#pushed-data). |
+| `adapter` | yes | `"https"`. For the others, see [Data in a git repository](#data-in-a-git-repository) and [Pushed data](#pushed-data). |
 | `url` | yes | Address of the source, without a user name, password, query or fragment. `http://` is accepted only for `localhost` and loopback addresses. |
 | `refresh` | yes | Time between the starts of two loads. At least `"1s"`. |
 | `timeout` | no | Limit on one load, from the request to the last byte. `"5s"` by default. |
@@ -110,6 +110,53 @@ traces call values that no bind delivers.
   2s, 4s and so on, but never later than `refresh` or five minutes.
 - Why a load failed is in the log. A decision's error says only that it failed, because
   API clients see it.
+
+### Data in a git repository
+
+A `git` port loads files from a branch or tag of a repository.
+
+```toml
+[port.policy_data]
+adapter = "git"
+url = "https://github.com/acme/policy-data.git"
+ref = "main"
+refresh = "1m"
+auth = { basic = { user = "x-access-token", password = { env = "POLICY_DATA_TOKEN" } } }
+
+[bind.teams]
+port = "policy_data"
+path = "data/teams.json"
+data = ["acme/authz/teams"]
+```
+
+`url` and `refresh` are as for an `https` port, and everything in
+[How data is loaded](#how-data-is-loaded) applies too, except for the version. These keys
+differ:
+
+| Port key | Required | Meaning |
+|-----|------|---------|
+| `adapter` | yes | `"git"`. |
+| `ref` | yes | The branch or tag to load. If the repository has a branch and a tag of that name, the load fails: write `refs/heads/<name>` or `refs/tags/<name>`. |
+| `timeout` | no | Limit on one load. `"30s"` by default. |
+| `auth` | no | `{ basic = { user = "USER", password = { env = "NAME" } } }` or `{ bearer = { env = "NAME" } }`. GitHub and GitLab take a token as the password of `basic`. |
+
+The `path` of a bind is that of a JSON file, from the top of the repository, without a
+leading `/`.
+
+- `exec`, `bench` and `serve` run the `git` command, version 2.31 or newer, and do not
+  start without it if they have a bind to load from a git port.
+- Each load asks the source for the commit of `ref`. If that has changed, it downloads the
+  commit and the file, without history or the other files, into a temporary directory that
+  it then removes. A source that cannot leave out the other files sends all of them, and
+  only `timeout` limits how much disk that takes.
+- The version in traces and `/health/deep` is the commit.
+- Every bind loads on its own, so two files of one repository can come from different
+  commits for a moment. Put values that must change together into one file.
+- `git` uses no git configuration, credential helper or `.netrc` of the machine. For
+  `https://` addresses it does use the usual proxy variables, such as `HTTPS_PROXY`.
+  `GIT_SSL_CAINFO` can name a file with the certificates to trust.
+- SSH addresses, submodules, symbolic links, files in Git LFS and repositories in SHA-256
+  format are not supported.
 
 ### Pushed data
 

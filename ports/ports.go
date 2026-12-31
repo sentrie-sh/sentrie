@@ -96,8 +96,9 @@ type feed struct {
 
 // Loader loads the binds of one runfile that are not pushed.
 type Loader struct {
-	feeds  []*feed
-	pushed []string // the binds that are
+	feeds   []*feed
+	pushed  []string // the binds that are
+	started sync.WaitGroup
 }
 
 // New prepares the binds of rf. For those on a push port, see NewReceiver. It
@@ -111,31 +112,48 @@ func New(rf *runfile.Runfile, getenv func(string) string) (*Loader, error) {
 			l.pushed = append(l.pushed, name)
 			continue
 		}
-		u, err := rf.URLOf(b)
+		src, err := newSource(rf, name, getenv)
 		if err != nil {
-			return nil, fmt.Errorf("[bind.%s]: %w", name, err)
-		}
-		token := ""
-		if p.Auth != nil {
-			if token, err = bearerToken(b.Port, p, getenv); err != nil {
-				return nil, err
-			}
+			return nil, err
 		}
 		l.feeds = append(l.feeds, &feed{
-			bind: name, port: b.Port, data: b.Data, refresh: time.Duration(p.Refresh),
-			source: newHTTPSource(u.String(), token, time.Duration(p.Timeout), b.Data),
+			bind: name, port: b.Port, data: b.Data, refresh: time.Duration(p.Refresh), source: src,
 		})
 	}
 	return l, nil
 }
 
-// bearerToken reads the token that the auth of a port names.
-func bearerToken(name string, p *runfile.Port, getenv func(string) string) (string, error) {
-	token := getenv(p.Auth.Bearer.Env)
-	if token == "" {
-		return "", fmt.Errorf("[port.%s]: auth: environment variable %s is not set", name, p.Auth.Bearer.Env)
+// newSource returns the source of a bind of rf that is not pushed.
+func newSource(rf *runfile.Runfile, name string, getenv func(string) string) (source, error) {
+	b := rf.Binds[name]
+	p := rf.Ports[b.Port]
+	if p.Adapter == runfile.AdapterGit {
+		src, err := newGitSource(p, b, getenv)
+		if err != nil {
+			return nil, fmt.Errorf("[port.%s]: %w", b.Port, err)
+		}
+		return src, nil
 	}
-	return token, nil
+	u, err := rf.URLOf(b)
+	if err != nil {
+		return nil, fmt.Errorf("[bind.%s]: %w", name, err)
+	}
+	token := ""
+	if p.Auth != nil {
+		if token, err = credential(p.Auth.Bearer, getenv); err != nil {
+			return nil, fmt.Errorf("[port.%s]: %w", b.Port, err)
+		}
+	}
+	return newHTTPSource(u.String(), token, time.Duration(p.Timeout), b.Data), nil
+}
+
+// credential reads what the auth of a port names.
+func credential(s *runfile.Secret, getenv func(string) string) (string, error) {
+	v := getenv(s.Env)
+	if v == "" {
+		return "", fmt.Errorf("auth: environment variable %s is not set", s.Env)
+	}
+	return v, nil
 }
 
 // LoadOnce loads every bind and waits for all of them. Its error names each
@@ -165,10 +183,14 @@ func (l *Loader) Start(ctx context.Context, store *runtime.DataStore) {
 	var running sync.WaitGroup
 	for _, f := range l.feeds {
 		running.Add(1)
-		go f.run(ctx, store, sync.OnceFunc(running.Done))
+		l.started.Go(func() { f.run(ctx, store, sync.OnceFunc(running.Done)) })
 	}
 	running.Wait()
 }
+
+// Wait returns when the loads that Start began have ended and cleaned up, which
+// they do soon after its ctx ends.
+func (l *Loader) Wait() { l.started.Wait() }
 
 func (f *feed) run(ctx context.Context, store *runtime.DataStore, started func()) {
 	log := slog.With("bind", f.bind, "port", f.port)

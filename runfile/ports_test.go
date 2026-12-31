@@ -4,6 +4,7 @@
 package runfile
 
 import (
+	"strings"
 	"time"
 )
 
@@ -103,7 +104,7 @@ func (s *RunfileTestSuite) TestPortAndBindErrors() {
 	)
 	for _, c := range []struct{ name, src, want string }{
 		{"no adapter", port("url = \"https://h\"\nrefresh = \"5m\""), `[port.p]: adapter is missing; use "https"`},
-		{"other adapter", port("adapter = \"git\""), `[port.p]: adapter: "git" is not supported; use "https" or "push"`},
+		{"other adapter", port("adapter = \"oci\""), `[port.p]: adapter: "oci" is not supported; use "https", "git" or "push"`},
 		{"adapter in another case", port("adapter = \"HTTPS\""), `"HTTPS" is not supported`},
 		{"no url", port("adapter = \"https\""), "[port.p]: url: is missing"},
 		{"no refresh", port(head), "[port.p]: refresh is missing"},
@@ -152,11 +153,11 @@ func (s *RunfileTestSuite) TestPortAndBindErrors() {
 		{"twice in one bind", bind("port = \"p\"\npath = \"/x\"\ndata = [\"a/x\", \"a/x\"]"), `[bind.b]: data: "a/x" is already fed by [bind.b]`},
 		{"in two binds", okPort + okBind + "[bind.c]\nport = \"p\"\npath = \"/y\"\ndata = [\"a/y\", \"a/x\"]", `[bind.c]: data: "a/x" is already fed by [bind.b]; a declaration has one source`},
 
-		{"unknown port key", okPort + "retries = 3", `[port.p]: unknown key "retries"; allowed: adapter, auth, max_body, refresh, timeout, url`},
+		{"unknown port key", okPort + "retries = 3", `[port.p]: unknown key "retries"; allowed: adapter, auth, max_body, ref, refresh, timeout, url`},
 		{"port key in another case", okPort + "Timeout = \"1s\"", `[port.p]: unknown key "Timeout"`},
 		{"url in another case", port("adapter = \"https\"\nURL = \"https://h\"\nrefresh = \"5m\""), `[port.p]: unknown key "URL"`},
 		{"unknown bind key", okPort + okBind + "Data = []", `[bind.b]: unknown key "Data"; allowed: data, path, port`},
-		{"unknown auth key", okPort + "auth = { basic = {}, bearer = { env = \"T\" } }", `[port.p.auth]: unknown key "basic"; allowed: bearer`},
+		{"unknown auth key", okPort + "auth = { digest = {}, bearer = { env = \"T\" } }", `[port.p.auth]: unknown key "digest"; allowed: basic, bearer`},
 		{"auth key in another case", okPort + "auth = { Bearer = { env = \"T\" } }", `[port.p.auth]: unknown key "Bearer"`},
 		{"token in the file", okPort + "auth = { bearer = { token = \"s\" } }", `[port.p.auth.bearer]: unknown key "token"; allowed: env`},
 		{"env in another case", okPort + "auth = { bearer = { Env = \"T\" } }", `[port.p.auth.bearer]: unknown key "Env"`},
@@ -249,6 +250,96 @@ func (s *RunfileTestSuite) TestPushErrors() {
 		s.Run(c.name, func() {
 			_, err := Parse([]byte(c.src))
 			s.Require().ErrorContains(err, c.want)
+			s.NotContains(err.Error(), "hunter2")
+		})
+	}
+}
+
+const okGit = "[port.g]\nadapter = \"git\"\nurl = \"https://git.internal/data.git\"\nref = \"main\"\nrefresh = \"5m\"\n"
+
+func (s *RunfileTestSuite) TestParseReadsAGitPort() {
+	r, err := Parse([]byte(okGit + "timeout = \"2s\"\nauth = { basic = { user = \"x-token\", password = { env = \"T\" } } }\n" +
+		"[port.h]\nadapter = \"git\"\nurl = \"http://localhost:1\"\nref = \"v1.0\"\nrefresh = \"1s\"\nauth = { bearer = { env = \"B\" } }\n" +
+		"[bind.b]\nport = \"g\"\npath = \"data/a b?#%.json\"\ndata = [\"a/x\"]\n"))
+	s.Require().NoError(err)
+	s.Equal(&Port{
+		Adapter: AdapterGit, URL: "https://git.internal/data.git", Ref: "main",
+		Refresh: Duration(5 * time.Minute), Timeout: Duration(2 * time.Second),
+		Auth: &Auth{Basic: &Basic{User: "x-token", Password: &Secret{Env: "T"}}},
+	}, r.Ports["g"])
+	s.Equal(Duration(DefaultGitTimeout), r.Ports["h"].Timeout)
+	s.Equal(30*time.Second, DefaultGitTimeout)
+	s.Equal(&Auth{Bearer: &Secret{Env: "B"}}, r.Ports["h"].Auth)
+	s.Equal("data/a b?#%.json", r.Binds["b"].Path, "a file path is not a URL")
+
+	for _, ref := range []string{"main", "release/1.2", "refs/heads/main", "refs/tags/v1.0", "v1.0", "a-b_c", "@"} {
+		_, err := Parse([]byte(strings.Replace(okGit, `"main"`, `"`+ref+`"`, 1)))
+		s.NoError(err, ref)
+	}
+}
+
+func (s *RunfileTestSuite) TestGitPortErrors() {
+	noRef := strings.Replace(okGit, "ref = \"main\"\n", "", 1)
+	ref := func(v string) string { return noRef + "ref = " + v }
+	auth := func(v string) string { return okGit + "auth = " + v }
+	path := func(v string) string { return okGit + "[bind.b]\nport = \"g\"\ndata = [\"a/x\"]\npath = " + v }
+	const (
+		badRef   = "is not the name of a branch or tag"
+		userRule = `[port.g]: auth: basic: user must be a name without ":"`
+		password = "[port.g]: auth: basic: write { user"
+		plain    = "[bind.b]: path: must be a plain path"
+		control  = "[bind.b]: path: must not contain control characters"
+	)
+	cases := []struct{ name, src, want string }{
+		{"no ref", noRef, "[port.g]: ref: is missing"},
+		{"empty ref", ref(`""`), "[port.g]: ref: is missing"},
+		{"ref on https", okPort + "ref = \"main\"", "[port.p]: ref: only a git port has one"},
+		{"ref on push", okPush + "ref = \"main\"", "[port.f]: ref: only a git port has one"},
+		{"basic on https", okPort + "auth = { basic = { user = \"u\", password = { env = \"T\" } } }", "[port.p]: auth: basic: only a git port has it"},
+		{"basic on push", "[port.f]\nadapter = \"push\"\nauth = { basic = { user = \"u\", password = { env = \"T\" } } }", "[port.f]: auth: basic: only a git port has it"},
+		{"both auths", auth(`{ bearer = { env = "T" }, basic = { user = "u", password = { env = "T" } } }`), "[port.g]: auth: use either bearer or basic"},
+		{"neither auth", auth(`{}`), "[port.g]: auth: write { bearer"},
+		{"bad bearer", auth(`{ bearer = { env = "hunter2.x" } }`), "[port.g]: auth: write { bearer"},
+		{"no user", auth(`{ basic = { password = { env = "T" } } }`), userRule},
+		{"colon in user", auth(`{ basic = { user = "a:b", password = { env = "T" } } }`), userRule},
+		{"control in user", auth(`{ basic = { user = "a\nb", password = { env = "T" } } }`), userRule},
+		{"no password", auth(`{ basic = { user = "u" } }`), password},
+		{"password without env", auth(`{ basic = { user = "u", password = {} } }`), password},
+		{"password for a name", auth(`{ basic = { user = "u", password = { env = "hunter2.x" } } }`), password},
+		{"password in the file", auth(`{ basic = { user = "u", password = "hunter2" } }`), ""},
+		{"password value key", auth(`{ basic = { user = "u", password = { value = "hunter2" } } }`), `unknown key "value"`},
+		{"unknown basic key", auth(`{ basic = { user = "u", token = "hunter2" } }`), `[port.g.auth.basic]: unknown key "token"`},
+		{"max_body", okGit + "max_body = \"1MB\"", "[port.g]: max_body: only a push port has one"},
+		{"no url", strings.Replace(okGit, "url = \"https://git.internal/data.git\"\n", "", 1), "[port.g]: url: is missing"},
+		{"ssh url", strings.Replace(okGit, "https://git.internal", "ssh://git.internal", 1), "[port.g]: url: must start with https://"},
+		{"remote http", strings.Replace(okGit, "https:", "http:", 1), "[port.g]: url: must start with https://"},
+		{"token in url", strings.Replace(okGit, "git.internal", "u:hunter2@git.internal", 1), "[port.g]: url: must not contain a user name or password"},
+		{"no refresh", strings.Replace(okGit, "refresh = \"5m\"\n", "", 1), "[port.g]: refresh is missing"},
+
+		{"no path", okGit + "[bind.b]\nport = \"g\"\ndata = [\"a/x\"]", "[bind.b]: path: is missing"},
+		{"leading slash", path(`"/a.json"`), plain},
+		{"trailing slash", path(`"a/"`), plain},
+		{"two slashes", path(`"a//b"`), plain},
+		{"dot", path(`"./a"`), plain},
+		{"dot dot", path(`"a/../b"`), plain},
+		{"only dot dot", path(`".."`), plain},
+		{"newline", path(`"a\nb"`), control},
+		{"tab", path(`"a\tb"`), control},
+		{"nul", path(`"a\u0000b"`), control},
+		{"delete", path(`"a\u007fb"`), control},
+	}
+	for name, bad := range map[string]string{
+		"dash": "-x", "plus": "+main", "space": "a b", "tilde": "a~1", "caret": "a^", "colon": "a:b",
+		"question": "a?", "star": "a*", "bracket": "a[", "backslash": `a\\b`, "newline": `a\nb`, "nul": `a\u0000`,
+		"dots": "a..b", "reflog": "a@{1}", "two slashes": "a//b", "leading slash": "/a", "trailing slash": "a/",
+	} {
+		cases = append(cases, struct{ name, src, want string }{"ref with " + name, ref(`"` + bad + `"`), badRef})
+	}
+	for _, c := range cases {
+		s.Run(c.name, func() {
+			_, err := Parse([]byte(c.src))
+			s.Require().Error(err)
+			s.Contains(err.Error(), c.want)
 			s.NotContains(err.Error(), "hunter2")
 		})
 	}
