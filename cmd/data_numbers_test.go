@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -93,4 +94,25 @@ policy pol {
 			s.ErrorContains(err, want, command)
 		})
 	}
+}
+
+// A fact given twice is an error wherever facts come from (#361). The flag still wins
+// over the file, since that is an order the operator chose.
+func (s *CmdTestSuite) TestFactsGivenTwiceAreRejected() {
+	dir := s.writeTestPack("namespace a\npolicy p {\n  fact x: number\n  rule r = { yield x }\n  export decision of r\n}\n")
+	const twice = `{"x": 1, "x": 2}`
+	for source, args := range map[string][]string{
+		"fact file": {"--fact-file", s.writeJSON(twice)},
+		"facts":     {"--facts", twice},
+	} {
+		args = append([]string{"a/p/r", "--pack-location", dir}, args...)
+		for _, err := range []error{runExecDevCLI(s.T().Context(), args), runBenchDevCLI(s.T().Context(), args)} {
+			s.Require().Error(err)
+			s.Contains(err.Error(), source+": invalid JSON")
+			s.Contains(err.Error(), "duplicate")
+		}
+	}
+	facts, err := loadBenchFacts(s.writeJSON(`{"x": 1}`), `{"x": 2}`)
+	s.Require().NoError(err)
+	s.Equal(json.Number("2"), facts["x"])
 }
