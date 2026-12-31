@@ -40,7 +40,7 @@ func forEachExprChild(n ast.Node, yield func(ast.Node) error) error {
 	switch n := n.(type) {
 	case *ast.Identifier, *ast.IntegerLiteral, *ast.FloatLiteral, *ast.StringLiteral,
 		*ast.NullLiteral, *ast.TrinaryLiteral, *ast.PipelineHoleExpression,
-		*ast.CommentStatement:
+		*ast.DataExpression, *ast.CommentStatement:
 		return nil
 	case *ast.CallExpression:
 		if err := each(n.Callee); err != nil {

@@ -138,6 +138,10 @@ func execCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkDataSupplied(idx); err != nil {
+		return err
+	}
+
 	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, runtime.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err

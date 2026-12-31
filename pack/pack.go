@@ -33,15 +33,11 @@ type PackFile struct {
 	Permissions   *Permissions     `toml:"permissions,omitempty" json:"permissions"`
 	Engine        *Engine          `toml:"engine,omitempty" json:"engine"`
 	Metadata      map[string]any   `toml:"metadata,omitempty" json:"metadata"`
-	// Data maps each static data name to a JSON file, relative to the pack
-	// root (the `[data]` table). A policy reads an entry through a
-	// `data <name>` declaration.
-	Data     map[string]string `toml:"data,omitempty" json:"data"`
-	Location string            `toml:"-" json:"-"`
-	// DataValues holds each Data entry decoded and boxed, keyed by name. Like
-	// Location it is not a manifest field: the loader fills it once at pack
-	// load. The values are shared by every evaluation and must never be
-	// mutated.
+	Location      string           `toml:"-" json:"-"`
+	// DataValues holds the decoded `default` file of each data declaration,
+	// keyed by its cleaned path relative to the pack root. loader.LoadPrograms
+	// fills it; it is not part of the manifest. The values are shared by every
+	// evaluation and must not be mutated.
 	DataValues map[string]box.Value `toml:"-" json:"-"`
 }
 

@@ -6,9 +6,9 @@ package loader
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/sentrie-sh/sentrie/box"
+	"github.com/sentrie-sh/sentrie/pack"
 )
 
 const dataPackHeader = `[schema]
@@ -19,10 +19,10 @@ name = "data_pack"
 version = "0.1.0"
 `
 
-// writeDataPack writes a manifest with the given [data] table body and the
-// given files (path relative to the pack root -> content).
-func (s *LoaderTestSuite) writeDataPack(dataTable string, files map[string]string) string {
-	dir := s.writePackDir(dataPackHeader + "\n[data]\n" + dataTable)
+// writeDataPack writes a pack with the given files (path relative to the pack
+// root -> content).
+func (s *LoaderTestSuite) writeDataPack(files map[string]string) string {
+	dir := s.writePackDir(dataPackHeader)
 	for rel, content := range files {
 		path := filepath.Join(dir, filepath.FromSlash(rel))
 		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
@@ -31,19 +31,35 @@ func (s *LoaderTestSuite) writeDataPack(dataTable string, files map[string]strin
 	return dir
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_DecodesEachEntryOnce() {
-	dir := s.writeDataPack(`roles = "data/roles.json"
-allow = "allow.json"
-`, map[string]string{
+// declare is a source file that declares one data entry with a default.
+func declare(name, file string) string {
+	return "namespace a\ndata " + name + ` default "` + file + `"` + "\n"
+}
+
+// loadData runs the two loader steps: the manifest, then the programs, which
+// read the default files.
+func (s *LoaderTestSuite) loadData(dir string) (*pack.PackFile, error) {
+	p, err := LoadPack(s.T().Context(), dir)
+	s.Require().NoError(err)
+	_, err = LoadPrograms(s.T().Context(), p)
+	return p, err
+}
+
+func (s *LoaderTestSuite) TestLoadDataDefaults_ReadsEachFileOnce() {
+	dir := s.writeDataPack(map[string]string{
 		"data/roles.json": `{"admin": ["read", "write"], "viewer": ["read"], "level": 3, "on": true, "none": null}`,
 		"allow.json":      `["a", "b"]`,
+		"a.sentrie": "namespace a\ndata roles default \"data/roles.json\"\n" +
+			"data again default \"./data/roles.json\"\ndata unbacked\n",
+		// A default is relative to the pack root, not to the source file.
+		"sub/b.sentrie": "namespace b\ndata allow default \"allow.json\"\n",
 	})
 
-	p, err := LoadPack(s.T().Context(), dir)
+	p, err := s.loadData(dir)
 	s.Require().NoError(err)
 	s.Require().Len(p.DataValues, 2)
 
-	roles := p.DataValues["roles"]
+	roles := p.DataValues["data/roles.json"]
 	s.Equal(box.ValueDict, roles.Kind())
 	m, _ := roles.DictValue()
 	admin, _ := m["admin"].ListValue()
@@ -52,80 +68,50 @@ allow = "allow.json"
 	s.Equal(box.ValueNumber, m["level"].Kind())
 	s.True(m["none"].IsNull())
 
-	allow := p.DataValues["allow"]
+	allow := p.DataValues["allow.json"]
 	s.Equal(box.ValueList, allow.Kind())
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_NoTableLeavesValuesNil() {
-	dir := s.writePackDir(dataPackHeader)
-	p, err := LoadPack(s.T().Context(), dir)
+func (s *LoaderTestSuite) TestLoadDataDefaults_NoDefaultLeavesValuesNil() {
+	p, err := s.loadData(s.writeDataPack(map[string]string{"a.sentrie": "namespace a\ndata roles\n"}))
 	s.Require().NoError(err)
 	s.Nil(p.DataValues)
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_Rejections() {
+func (s *LoaderTestSuite) TestLoadPack_RejectsTheDataTable() {
+	for _, table := range []string{"[data]\nroles = \"roles.json\"\n", "[data]\n"} {
+		_, err := LoadPack(s.T().Context(), s.writePackDir(dataPackHeader+table))
+		s.Require().ErrorContains(err, "the '[data]' table is no longer supported")
+		s.ErrorContains(err, `data roles default "data/roles.json"`)
+	}
+}
+
+func (s *LoaderTestSuite) TestLoadDataDefaults_Rejections() {
 	cases := []struct {
 		name    string
-		table   string
+		file    string
 		files   map[string]string
 		wantErr []string
 	}{
-		{
-			name:    "malformed JSON names the entry and file",
-			table:   `roles = "data/roles.json"` + "\n",
-			files:   map[string]string{"data/roles.json": `{"admin": [`},
-			wantErr: []string{`data "roles" (data/roles.json)`, "invalid JSON"},
-		},
-		{
-			name:    "trailing content after the document",
-			table:   `roles = "roles.json"` + "\n",
-			files:   map[string]string{"roles.json": `{"a": 1} {"b": 2}`},
-			wantErr: []string{`data "roles" (roles.json)`, "unexpected content"},
-		},
-		{
-			name:    "empty file",
-			table:   `roles = "roles.json"` + "\n",
-			files:   map[string]string{"roles.json": ``},
-			wantErr: []string{`data "roles" (roles.json)`, "invalid JSON"},
-		},
-		{
-			name:    "missing file",
-			table:   `roles = "missing.json"` + "\n",
-			wantErr: []string{`data "roles" (missing.json)`},
-		},
-		{
-			name:    "absolute path",
-			table:   `roles = "/etc/passwd"` + "\n",
-			wantErr: []string{`data "roles" (/etc/passwd)`, "relative to the pack root"},
-		},
-		{
-			name:    "parent escape",
-			table:   `roles = "../outside.json"` + "\n",
-			wantErr: []string{`data "roles" (../outside.json)`, "escapes the pack root"},
-		},
-		{
-			name:    "nested parent escape",
-			table:   `roles = "data/../../outside.json"` + "\n",
-			wantErr: []string{"escapes the pack root"},
-		},
-		{
-			name:    "directory",
-			table:   `roles = "data"` + "\n",
-			files:   map[string]string{"data/x.json": `{}`},
-			wantErr: []string{`data "roles" (data)`, "not a regular file"},
-		},
-		{
-			name:    "keyword name",
-			table:   `string = "s.json"` + "\n",
-			files:   map[string]string{"s.json": `"x"`},
-			wantErr: []string{`data "string"`, "keyword"},
-		},
+		{name: "malformed JSON", file: "data/roles.json", files: map[string]string{"data/roles.json": `{"admin": [`}, wantErr: []string{"invalid JSON"}},
+		{name: "trailing content", file: "roles.json", files: map[string]string{"roles.json": `{"a": 1} {"b": 2}`}, wantErr: []string{"unexpected content"}},
+		{name: "empty file", file: "roles.json", files: map[string]string{"roles.json": ``}, wantErr: []string{"invalid JSON"}},
+		{name: "missing file", file: "missing.json"},
+		{name: "empty path", file: "", wantErr: []string{"not a regular file"}},
+		{name: "absolute path", file: "/etc/passwd", wantErr: []string{"relative to the pack root"}},
+		{name: "parent escape", file: "../outside.json", wantErr: []string{"escapes the pack root"}},
+		{name: "nested parent escape", file: "data/../../outside.json", wantErr: []string{"escapes the pack root"}},
+		{name: "directory", file: "data", files: map[string]string{"data/x.json": `{}`}, wantErr: []string{"not a regular file"}},
 	}
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
-			dir := s.writeDataPack(tc.table, tc.files)
-			_, err := LoadPack(s.T().Context(), dir)
+			files := map[string]string{"a.sentrie": declare("roles", tc.file)}
+			for name, content := range tc.files {
+				files[name] = content
+			}
+			_, err := s.loadData(s.writeDataPack(files))
 			s.Require().Error(err)
+			s.Contains(err.Error(), `default "`+tc.file+`" of data 'roles' at `)
 			for _, want := range tc.wantErr {
 				s.Contains(err.Error(), want)
 			}
@@ -133,57 +119,47 @@ func (s *LoaderTestSuite) TestLoadPackData_Rejections() {
 	}
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_SchemaRejectsBadNamesAndPaths() {
-	for _, table := range []string{
-		`"has-dash" = "a.json"` + "\n",
-		`"1digit" = "a.json"` + "\n",
-		`roles = ""` + "\n",
-		`roles = 3` + "\n",
-	} {
-		dir := s.writeDataPack(table, nil)
-		_, err := LoadPack(s.T().Context(), dir)
-		s.Require().Error(err, table)
-	}
-}
-
-func (s *LoaderTestSuite) TestLoadPackData_SymlinkEscapingRootRejected() {
+func (s *LoaderTestSuite) TestLoadDataDefaults_SymlinkEscapingRootRejected() {
 	outside := filepath.Join(s.T().TempDir(), "secret.json")
 	s.Require().NoError(os.WriteFile(outside, []byte(`{"secret": true}`), 0o644))
 
-	dir := s.writeDataPack(`roles = "link.json"`+"\n", nil)
+	dir := s.writeDataPack(map[string]string{"a.sentrie": declare("roles", "link.json")})
 	if err := os.Symlink(outside, filepath.Join(dir, "link.json")); err != nil {
 		s.T().Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := LoadPack(s.T().Context(), dir)
+	_, err := s.loadData(dir)
 	s.Require().Error(err)
-	s.Contains(err.Error(), `data "roles" (link.json)`)
+	s.Contains(err.Error(), `default "link.json" of data 'roles'`)
 	s.Contains(err.Error(), "escapes")
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_SymlinkInsideRootAllowed() {
-	dir := s.writeDataPack(`roles = "link.json"`+"\n", map[string]string{"data/real.json": `{"ok": true}`})
+func (s *LoaderTestSuite) TestLoadDataDefaults_SymlinkInsideRootAllowed() {
+	dir := s.writeDataPack(map[string]string{
+		"a.sentrie":      declare("roles", "link.json"),
+		"data/real.json": `{"ok": true}`,
+	})
 	if err := os.Symlink(filepath.Join("data", "real.json"), filepath.Join(dir, "link.json")); err != nil {
 		s.T().Skipf("symlinks unavailable: %v", err)
 	}
 
-	p, err := LoadPack(s.T().Context(), dir)
+	p, err := s.loadData(dir)
 	s.Require().NoError(err)
-	s.Equal(box.ValueDict, p.DataValues["roles"].Kind())
+	s.Equal(box.ValueDict, p.DataValues["link.json"].Kind())
 }
 
-func (s *LoaderTestSuite) TestLoadPackData_OversizedFileRejected() {
-	dir := s.writeDataPack(`big = "big.json"`+"\n", nil)
+func (s *LoaderTestSuite) TestLoadDataDefaults_OversizedFileRejected() {
+	dir := s.writeDataPack(map[string]string{"a.sentrie": declare("big", "big.json")})
 	// A sparse file over the limit: Stat reports the size without writing it.
 	f, err := os.Create(filepath.Join(dir, "big.json"))
 	s.Require().NoError(err)
 	s.Require().NoError(f.Truncate(MaxDataFileSize + 1))
 	s.Require().NoError(f.Close())
 
-	_, err = LoadPack(s.T().Context(), dir)
+	_, err = s.loadData(dir)
 	s.Require().Error(err)
-	s.Contains(err.Error(), `data "big" (big.json)`)
-	s.True(strings.Contains(err.Error(), "byte limit"), err.Error())
+	s.Contains(err.Error(), `default "big.json" of data 'big'`)
+	s.Contains(err.Error(), "byte limit")
 }
 
 func (s *LoaderTestSuite) TestDecodeDataJSON_MatchesFactBoxing() {
@@ -193,4 +169,30 @@ func (s *LoaderTestSuite) TestDecodeDataJSON_MatchesFactBoxing() {
 		"n": 1.5, "s": "x", "l": []any{float64(1), map[string]any{"k": false}},
 	})
 	s.Equal(want.Any(), v.Any())
+}
+
+// The file opened is the cleaned path, the key its value is stored under, so
+// whether `x` exists does not depend on which declaration is read first.
+func (s *LoaderTestSuite) TestLoadDataDefaults_OpensTheCleanedPath() {
+	for name, source := range map[string]string{
+		"alone":            declare("roles", "x/../s.json"),
+		"before its plain": declare("roles", "x/../s.json") + `data other default "s.json"` + "\n",
+		"after its plain":  declare("other", "s.json") + `data roles default "x/../s.json"` + "\n",
+	} {
+		s.Run(name, func() {
+			p, err := s.loadData(s.writeDataPack(map[string]string{"a.sentrie": source, "s.json": `{"ok": true}`}))
+			s.Require().NoError(err)
+			s.Require().Len(p.DataValues, 1)
+			s.Equal(box.ValueDict, p.DataValues["s.json"].Kind())
+		})
+	}
+
+	outside := filepath.Join(s.T().TempDir(), "secret.json")
+	s.Require().NoError(os.WriteFile(outside, []byte(`{}`), 0o644))
+	dir := s.writeDataPack(map[string]string{"a.sentrie": declare("roles", "x/../link.json")})
+	if err := os.Symlink(outside, filepath.Join(dir, "link.json")); err != nil {
+		s.T().Skipf("symlinks unavailable: %v", err)
+	}
+	_, err := s.loadData(dir)
+	s.Require().ErrorContains(err, "escapes")
 }

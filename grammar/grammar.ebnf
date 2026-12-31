@@ -5,7 +5,7 @@
 
 /* Program Structure */
 program             ::= (comment)* namespaceDecl ( toplevelDecl | comment )*
-toplevelDecl        ::= policyDecl | shapeDecl | exportShape | deriveDecl | exportDerive
+toplevelDecl        ::= policyDecl | shapeDecl | exportShape | deriveDecl | exportDerive | dataDecl | exportData
 namespaceDecl       ::= 'namespace' FQN
 /* A name's first segment is an identifier; a later segment may be a keyword (e.g. namespace constraints/in, text/string), since after '/' a keyword has no other meaning here. A slash-qualified name in an expression (a derive callee lib/in/double(2), the right of 'is') is a division chain; there a keyword after '/' is also a segment, except the six that start an expression (not, true, false, unknown, null, transform), which keep that meaning: a/not b and a/true stay division. */
 FQN                 ::= IDENT ( '/' ( IDENT | KEYWORD ) )*
@@ -13,8 +13,11 @@ FQN                 ::= IDENT ( '/' ( IDENT | KEYWORD ) )*
 /* Declarations */
 policyDecl          ::= 'policy' IDENT '{' ( policyStatement )* '}'
 factDecl            ::= 'fact' IDENT ('?'?) ':' typeRef ('as' IDENT)? ('default' expr)?
-/* 'data' is contextual, not a reserved keyword: it starts a declaration only at the head of a policy statement. The IDENT names an entry of the pack manifest's [data] table. */
-dataDecl            ::= 'data' IDENT (':' typeRef)? ('as' IDENT)?
+/* 'data' and 'max_age' are contextual words, not reserved keywords: 'data' starts a declaration only at the head of a namespace statement or after 'export', and a read (dataExpr) only when an IDENT follows it. The default STRING is a file in the pack, the max_age STRING a duration such as "30m". */
+dataDecl            ::= 'data' IDENT (':' typeRef)? ('default' STRING)? ('max_age' STRING)?
+exportData          ::= 'export' 'data' IDENT
+/* A '/' is part of the name when a segment follows it, so dividing by a name needs parentheses: (data total) / n. */
+dataExpr            ::= 'data' FQN
 
 
 useStmt             ::= 'use' '{' IDENT ( ',' IDENT )* '}' 'from' execSource ('as' IDENT)?
@@ -26,7 +29,6 @@ modulePathSegment   ::= IDENT | KEYWORD
 policyStatement     ::= comment
                         | shapeDecl
                         | factDecl
-                        | dataDecl
                         | useStmt
                         | varDecl
                         | ruleDecl
@@ -84,6 +86,7 @@ mulExpr             ::= castExpr ( ( '*' | '/' | '%' ) castExpr )*
 addExpr             ::= mulExpr ( ( '+' | '-' ) mulExpr )*
 
 primaryExpr         ::= literal
+                      | dataExpr
                       | IDENT
                       | functionCall
                       | indexAccess

@@ -134,6 +134,10 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
+	if err := checkDataSupplied(idx); err != nil {
+		return err
+	}
+
 	// The API hands every request its deadline (the default, or Sentrie-Timeout
 	// within the ceiling), which replaces the executor's own: one deadline per
 	// request.

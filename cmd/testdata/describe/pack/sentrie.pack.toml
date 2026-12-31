@@ -21,7 +21,3 @@ env = ["REGION"]
 [metadata]
 reviewed = 2026-01-31
 limits = { rows = 10, ratio = 0.5 }
-
-[data]
-roles = "data/roles.json"
-unused = "data/unused.json"

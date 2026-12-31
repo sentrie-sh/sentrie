@@ -18,7 +18,7 @@ import (
 // (#155), such as `yield undefined_thing`, which the runtime reports only when
 // it evaluates it ("identifier not found"). A name is defined when the
 // runtime's evalIdent can resolve it there (namesValue): a lambda parameter or
-// block let in scope, pack data, a fact (by alias), a policy let, a rule, or a
+// block let in scope, a fact (by alias), a policy let, a rule, or a
 // visible derive.
 //
 // Only identifiers that are evaluated as values are checked. A callee is
@@ -106,8 +106,11 @@ func undefinedIdentifierError(p *Policy, id *ast.Identifier) error {
 			return fmt.Errorf("identifier '%s' not found at %s: it is imported from module alias '%s' and must be called as %s.%s(...): %w", name, id.Span(), alias, alias, name, xerr.ErrIndex)
 		}
 	}
+	if p.Namespace != nil && p.Namespace.Data[name] != nil {
+		return fmt.Errorf("identifier '%s' not found at %s: '%s' is a data declaration; read it with 'data %s': %w", name, id.Span(), name, name, xerr.ErrIndex)
+	}
 	if _, ok := builtins.Table[name]; ok {
 		return fmt.Errorf("identifier '%s' not found at %s: '%s' is a builtin, not a value; call it as %s(...): %w", name, id.Span(), name, name, xerr.ErrIndex)
 	}
-	return fmt.Errorf("identifier '%s' not found at %s: it is not a parameter, let, fact, data, rule or derive in scope: %w", name, id.Span(), xerr.ErrIndex)
+	return fmt.Errorf("identifier '%s' not found at %s: it is not a parameter, let, fact, rule or derive in scope: %w", name, id.Span(), xerr.ErrIndex)
 }

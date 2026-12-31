@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sentrie-sh/sentrie/ast"
 	"github.com/sentrie-sh/sentrie/box"
+	"github.com/sentrie-sh/sentrie/pack"
 	"github.com/sentrie-sh/sentrie/parser"
 	"github.com/sentrie-sh/sentrie/tokens"
 	"github.com/sentrie-sh/sentrie/xerr"
@@ -447,8 +449,8 @@ func TestValidateAllRepoPacksUnchanged(t *testing.T) {
 			if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".sentrie") {
 				continue
 			}
-			path := filepath.Join(dir, ent.Name())
-			data, err := os.ReadFile(path)
+			file := filepath.Join(dir, ent.Name())
+			data, err := os.ReadFile(file)
 			require.NoError(t, err)
 			src := string(data)
 			if !strings.Contains(src, "export decision") && !strings.Contains(src, "export ") {
@@ -459,11 +461,20 @@ func TestValidateAllRepoPacksUnchanged(t *testing.T) {
 			if err != nil {
 				continue
 			}
+			// Stand in for the loader, which reads each default file.
+			pk := pack.NewPackFile("corpus")
+			pk.DataValues = map[string]box.Value{}
+			for _, st := range prog.Statements {
+				if d, ok := st.(*ast.DataStatement); ok && d.Default != nil {
+					pk.DataValues[path.Clean(d.Default.Value)] = box.Dict(nil)
+				}
+			}
+			require.NoError(t, idx.SetPack(ctx, pk))
 			if err := idx.AddProgram(ctx, prog); err != nil {
 				continue
 			}
 			err = idx.Validate(ctx)
-			require.NoError(t, err, "unexpected validate failure for %s: %v", path, err)
+			require.NoError(t, err, "unexpected validate failure for %s: %v", file, err)
 		}
 	}
 }

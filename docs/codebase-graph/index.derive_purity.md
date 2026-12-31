@@ -50,7 +50,7 @@ The static gate that makes `derive` genuinely pure. It walks every derive body w
   - **Exceptions:** `derive purity: cyclic expression graph`; `derive purity: unsupported expression %T`.
 
 - **Signature:** `checkDeriveIdentifier(d, name, scope) -> error`
-  - **Behavior:** Accepts only names in lexical scope. Produces **targeted diagnostics**: a visible derive used bare says "must be called as name(...)"; a fact says "facts are not available inside a derive"; a pack `data` alias says "pack data is not available inside a derive; pass it as an argument" (paired with the runtime guard in [[runtime.eval_ident]]); a rule says "rules cannot be referenced inside a derive"; anything else gets the general message.
+  - **Behavior:** Accepts only names in lexical scope. Produces **targeted diagnostics**: a visible derive used bare says "must be called as name(...)"; a fact says "facts are not available inside a derive"; a rule says "rules cannot be referenced inside a derive"; anything else gets the general message.
   - **Side Effects:** None.
   - **Exceptions:** One of the five messages above.
 

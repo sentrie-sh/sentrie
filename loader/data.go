@@ -10,27 +10,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
+	"path"
 	"path/filepath"
-	"slices"
 
+	"github.com/sentrie-sh/sentrie/ast"
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/pack"
-	"github.com/sentrie-sh/sentrie/tokens"
 )
 
-// MaxDataFileSize bounds each `[data]` file. Data is held in memory for the
-// executor's lifetime and boxed once, so an unbounded file would be an
-// unbounded allocation at pack load.
+// MaxDataFileSize bounds each default file of a data declaration. Data is held
+// in memory for the executor's lifetime and boxed once, so an unbounded file
+// would be an unbounded allocation at pack load.
 const MaxDataFileSize int64 = 16 << 20 // 16 MiB
 
-// loadPackData reads, decodes and boxes every `[data]` entry of p, once, into
-// p.DataValues. Each path must name a regular file inside the pack root:
-// absolute paths, `..` escapes and symlinks that resolve outside the root are
-// rejected. Malformed JSON is an error naming the entry and its file.
-func loadPackData(ctx context.Context, p *pack.PackFile) error {
-	if len(p.Data) == 0 {
+// loadDataDefaults reads, decodes and boxes the `default` file of every data
+// declaration in programs into p.DataValues, each file once. A path must name a
+// regular file inside the pack root: absolute paths, `..` escapes and symlinks
+// that resolve outside the root are rejected.
+func loadDataDefaults(ctx context.Context, p *pack.PackFile, programs []*ast.Program) error {
+	var declared []*ast.DataStatement
+	for _, program := range programs {
+		for _, stmt := range program.Statements {
+			if d, ok := stmt.(*ast.DataStatement); ok && d.Default != nil {
+				declared = append(declared, d)
+			}
+		}
+	}
+	if len(declared) == 0 {
 		return nil
 	}
 
@@ -42,23 +49,21 @@ func loadPackData(ctx context.Context, p *pack.PackFile) error {
 	}
 	defer func() { _ = root.Close() }()
 
-	values := make(map[string]box.Value, len(p.Data))
-	// Sorted so that the first error reported is the same on every run.
-	for _, name := range slices.Sorted(maps.Keys(p.Data)) {
+	p.DataValues = make(map[string]box.Value, len(declared))
+	for _, d := range declared {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		file := p.Data[name]
-		if _, isKeyword := tokens.IsKeyword(name); isKeyword {
-			return fmt.Errorf("data %q: name is a keyword and cannot be declared with 'data %s'", name, name)
+		file := path.Clean(d.Default.Value) // index.Data.DefaultFile
+		if _, ok := p.DataValues[file]; ok {
+			continue
 		}
 		v, err := readDataFile(root, file)
 		if err != nil {
-			return fmt.Errorf("data %q (%s): %w", name, file, err)
+			return fmt.Errorf("default %q of data '%s' at %s: %w", d.Default.Value, d.Name, d.Default.Span(), err)
 		}
-		values[name] = v
+		p.DataValues[file] = v
 	}
-	p.DataValues = values
 	return nil
 }
 

@@ -120,7 +120,7 @@
               "string",
               "null"
             ],
-            "description": "null when the entry has none, as for the manifest's [data] table, whose entries belong to the whole pack"
+            "description": "The full name of the declaration, always set"
           },
           "exported": {
             "type": "boolean",
@@ -188,7 +188,7 @@
             }
           },
           "location": {
-            "description": "null when it is not declared in a source file, as for an entry of the manifest",
+            "description": "Where the declaration is, always set",
             "oneOf": [
               {
                 "$ref": "#/definitions/location"
@@ -670,7 +670,7 @@
                   "string",
                   "null"
                 ],
-                "description": "The fqn of the entry in the top-level data; null when the entry has none, and it is then the entry with this name and a null fqn"
+                "description": "The fqn of the declaration in the top-level data, always set"
               },
               "alias": {
                 "type": [

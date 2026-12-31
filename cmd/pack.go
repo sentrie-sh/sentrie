@@ -83,7 +83,7 @@ func packDescribeCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	doc, err := describePack(idx)
+	doc, err := describePack(ctx, idx)
 	if err != nil {
 		return err
 	}

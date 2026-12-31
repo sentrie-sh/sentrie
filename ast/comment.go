@@ -97,3 +97,17 @@ var (
 	_ Expression = &PrecedingCommentExpression{}
 	_ Node       = &PrecedingCommentExpression{}
 )
+
+// StripComments returns the expression e wraps in comments, or e itself.
+func StripComments(e Expression) Expression {
+	for {
+		switch n := e.(type) {
+		case *PrecedingCommentExpression:
+			e = n.Wrap
+		case *TrailingCommentExpression:
+			e = n.Wrap
+		default:
+			return e
+		}
+	}
+}

@@ -14,19 +14,19 @@ import (
 	runtimepkg "github.com/sentrie-sh/sentrie/runtime"
 )
 
-// The decision endpoint evaluates a policy that reads pack data loaded once at
+// The decision endpoint evaluates a policy that reads data loaded once at
 // startup, and every request sees the same data.
-func (s *APITestSuite) TestHandleDecisionReadsPackData() {
+func (s *APITestSuite) TestHandleDecisionReadsData() {
 	ctx := s.T().Context()
 	dir := s.T().TempDir()
 	files := map[string]string{
-		loader.PackFileName: "[schema]\nversion = 1\n\n[pack]\nname = \"apidata\"\nversion = \"0.0.1\"\n\n[data]\nroles = \"roles.json\"\n",
+		loader.PackFileName: "[schema]\nversion = 1\n\n[pack]\nname = \"apidata\"\nversion = \"0.0.1\"\n",
 		"roles.json":        `{"admin": ["read", "write"], "viewer": ["read"]}`,
 		"policy.sentrie": `namespace data/api
+data roles default "roles.json"
 policy p {
   fact user: string
-  data roles
-  rule canWrite = "write" in roles[user]
+  rule canWrite = "write" in data roles[user]
   export decision of canWrite
 }
 `,

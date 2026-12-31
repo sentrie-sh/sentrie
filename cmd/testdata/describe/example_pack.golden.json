@@ -41,16 +41,43 @@
     "maturity": "stable",
     "team": "platform"
   },
-  "data": [],
+  "data": [
+    {
+      "name": "roles",
+      "fqn": "sh/sentrie/example/roles/roles",
+      "exported": false,
+      "type": "dict[Role]",
+      "default": "data/roles.json",
+      "max_age": null,
+      "read_by": [
+        {
+          "kind": "policy",
+          "fqn": "sh/sentrie/example/roles/grants",
+          "alias": "roles",
+          "type": null,
+          "location": {
+            "file": "roles.sentrie",
+            "line": 17,
+            "column": 15
+          }
+        }
+      ],
+      "location": {
+        "file": "roles.sentrie",
+        "line": 11,
+        "column": 1
+      }
+    }
+  ],
   "summary": {
-    "namespaces": 7,
-    "policies": 9,
-    "rules": 15,
-    "exported_decisions": 15,
-    "shapes": 5,
+    "namespaces": 8,
+    "policies": 10,
+    "rules": 16,
+    "exported_decisions": 16,
+    "shapes": 6,
     "derives": 0,
-    "facts": 9,
-    "data": 0
+    "facts": 11,
+    "data": 1
   },
   "namespaces": [
     {
@@ -785,6 +812,129 @@
               "location": {
                 "file": "pipeline_placeholder.sentrie",
                 "line": 19,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sh/sentrie/example/roles",
+      "fqn": "sh/sentrie/example/roles",
+      "location": {
+        "file": "roles.sentrie",
+        "line": 4,
+        "column": 1
+      },
+      "files": [
+        "roles.sentrie"
+      ],
+      "shapes": [
+        {
+          "name": "Role",
+          "fqn": "sh/sentrie/example/roles/Role",
+          "exported": false,
+          "location": {
+            "file": "roles.sentrie",
+            "line": 6,
+            "column": 1
+          },
+          "with": null,
+          "open": false,
+          "fields": [
+            {
+              "name": "grants",
+              "type": "list[string]",
+              "required": true,
+              "constraints": [],
+              "declared_in": null,
+              "location": {
+                "file": "roles.sentrie",
+                "line": 7,
+                "column": 3
+              }
+            }
+          ]
+        }
+      ],
+      "derives": [],
+      "policies": [
+        {
+          "name": "grants",
+          "fqn": "sh/sentrie/example/roles/grants",
+          "location": {
+            "file": "roles.sentrie",
+            "line": 13,
+            "column": 1
+          },
+          "title": null,
+          "description": null,
+          "version": null,
+          "tags": [],
+          "facts": [
+            {
+              "name": "action",
+              "alias": "action",
+              "type": "string",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "roles.sentrie",
+                "line": 15,
+                "column": 3
+              }
+            },
+            {
+              "name": "role",
+              "alias": "role",
+              "type": "string",
+              "required": true,
+              "has_default": false,
+              "location": {
+                "file": "roles.sentrie",
+                "line": 14,
+                "column": 3
+              }
+            }
+          ],
+          "data": [
+            {
+              "name": "roles",
+              "target": "sh/sentrie/example/roles/roles",
+              "alias": "roles",
+              "type": null,
+              "location": {
+                "file": "roles.sentrie",
+                "line": 17,
+                "column": 15
+              }
+            }
+          ],
+          "uses": [],
+          "shapes": [],
+          "derives": [],
+          "rules": [
+            {
+              "name": "allow",
+              "fqn": "sh/sentrie/example/roles/grants/allow",
+              "exported": true,
+              "type": null,
+              "location": {
+                "file": "roles.sentrie",
+                "line": 19,
+                "column": 3
+              }
+            }
+          ],
+          "imports": [],
+          "exports": [
+            {
+              "rule": "allow",
+              "attachments": [],
+              "location": {
+                "file": "roles.sentrie",
+                "line": 23,
                 "column": 3
               }
             }

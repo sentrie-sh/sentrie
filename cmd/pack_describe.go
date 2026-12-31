@@ -5,9 +5,9 @@ package cmd
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,11 +51,7 @@ type permissionDescription struct {
 	Enforced bool     `json:"enforced"`
 }
 
-// packDataDescription is one piece of data the pack declares. Its fields also
-// fit the namespace-level declarations planned in #339, with or
-// without the manifest's entries beside them, so that change needs no new
-// document version. An entry of the manifest's [data] table has no FQN,
-// location, type or max age of its own.
+// packDataDescription is one data declaration of the pack.
 type packDataDescription struct {
 	Name     string          `json:"name"`
 	FQN      *string         `json:"fqn"`
@@ -69,7 +65,7 @@ type packDataDescription struct {
 
 // dataReader is one read of a data entry, attributed to the item it is written in.
 type dataReader struct {
-	Kind     string         `json:"kind"` // "policy"
+	Kind     string         `json:"kind"` // "policy" or "derive"
 	FQN      string         `json:"fqn"`
 	Alias    *string        `json:"alias"`
 	Type     *string        `json:"type"`
@@ -182,7 +178,7 @@ type factDescription struct {
 
 type policyDataDescription struct {
 	Name     string         `json:"name"`
-	Target   *string        `json:"target"` // nil for an entry of the manifest, which has no FQN
+	Target   *string        `json:"target"` // FQN of the declaration
 	Alias    *string        `json:"alias"`
 	Type     *string        `json:"type"`
 	Location sourceLocation `json:"location"`
@@ -218,8 +214,12 @@ type exportDescription struct {
 
 // describePack builds the document for idx, which must have passed Validate:
 // `with` fields are read as hydration left them.
-func describePack(idx *index.Index) (*packDescription, error) {
-	d := &describer{idx: idx}
+func describePack(ctx context.Context, idx *index.Index) (*packDescription, error) {
+	reads, err := idx.DataReads(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := &describer{idx: idx, reads: reads}
 	doc := d.pack()
 	return doc, d.err
 }
@@ -227,8 +227,18 @@ func describePack(idx *index.Index) (*packDescription, error) {
 // describer walks an index. The first failure sticks in err, so the walk
 // itself reads as the document does.
 type describer struct {
-	idx *index.Index
-	err error
+	idx   *index.Index
+	reads []index.DataRead
+	err   error
+}
+
+// letOf returns the name and declared type of the let that read is the whole
+// value of, or nils when there is none.
+func (d *describer) letOf(read index.DataRead) (alias, typ *string) {
+	if read.Let == nil {
+		return nil, nil
+	}
+	return new(read.Let.Name), d.typeRef(read.Let.Type)
 }
 
 func (d *describer) pack() *packDescription {
@@ -259,7 +269,6 @@ func (d *describer) pack() *packDescription {
 		doc.Permissions[perm.name] = permissionDescription{Declared: sortedCopy(perm.values), Enforced: perm.enforced}
 	}
 
-	readers := map[string][]dataReader{}
 	for _, ns := range sortedValues(d.idx.Namespaces) {
 		n := d.namespace(ns)
 		doc.Namespaces = append(doc.Namespaces, n)
@@ -275,10 +284,19 @@ func (d *describer) pack() *packDescription {
 			s.Rules += len(pol.Rules)
 			s.ExportedDecisions += len(pol.Exports)
 			s.Facts += len(pol.Facts)
-			for _, data := range pol.Data {
-				readers[data.Name] = append(readers[data.Name], dataReader{Kind: "policy", FQN: pol.FQN, Alias: data.Alias, Type: data.Type, Location: data.Location})
-			}
 		}
+	}
+
+	readers := map[*index.Data][]dataReader{}
+	for _, read := range d.reads {
+		r := dataReader{Kind: "policy", Location: d.location(read.At)}
+		if read.Derive != nil {
+			r.Kind, r.FQN = "derive", read.Derive.FQN.String()
+		} else {
+			r.FQN = read.Policy.FQN.String()
+		}
+		r.Alias, r.Type = d.letOf(read)
+		readers[read.Data] = append(readers[read.Data], r)
 	}
 	for _, reads := range readers {
 		slices.SortFunc(reads, func(a, b dataReader) int {
@@ -286,14 +304,22 @@ func (d *describer) pack() *packDescription {
 				compareNullable(a.Alias, b.Alias), compareLocations(a.Location, b.Location))
 		})
 	}
-	for _, name := range slices.Sorted(maps.Keys(p.Data)) {
-		doc.Data = append(doc.Data, packDataDescription{
-			Name:     name,
-			Exported: true, // every namespace can read an entry of the manifest
-			Default:  new(path.Clean(filepath.ToSlash(p.Data[name]))),
-			ReadBy:   append([]dataReader{}, readers[name]...),
-		})
+	for _, data := range d.idx.AllData() {
+		desc := packDataDescription{
+			Name:     data.Name,
+			FQN:      new(data.FQN.String()),
+			Exported: data.Exported(),
+			Type:     d.typeRef(data.Statement.Type),
+			Default:  declared(data.DefaultFile()),
+			ReadBy:   append([]dataReader{}, readers[data]...),
+			Location: new(d.location(data.Statement.Span())),
+		}
+		if data.Statement.MaxAge != nil {
+			desc.MaxAge = new(data.Statement.MaxAge.Value)
+		}
+		doc.Data = append(doc.Data, desc)
 	}
+	slices.SortStableFunc(doc.Data, func(a, b packDataDescription) int { return cmp.Compare(a.Name, b.Name) })
 	doc.Summary.Data = len(doc.Data)
 	return doc
 }
@@ -422,12 +448,15 @@ func (d *describer) policy(p *index.Policy) policyDescription {
 			Required: !f.Optional, HasDefault: f.Default != nil, Location: d.location(f.Span()),
 		})
 	}
-	// p.Facts and p.Data are keyed by alias; the document sorts by name.
+	// p.Facts is keyed by alias; the document sorts by name.
 	slices.SortStableFunc(out.Facts, func(a, b factDescription) int { return cmp.Compare(a.Name, b.Name) })
-	for _, data := range sortedValues(p.Data) {
-		out.Data = append(out.Data, policyDataDescription{
-			Name: data.Name, Alias: new(data.Alias), Type: d.typeRef(data.Type), Location: d.location(data.Span()),
-		})
+	for _, read := range d.reads {
+		if read.Policy != p || read.Derive != nil {
+			continue
+		}
+		desc := policyDataDescription{Name: read.Data.Name, Target: new(read.Data.FQN.String()), Location: d.location(read.At)}
+		desc.Alias, desc.Type = d.letOf(read)
+		out.Data = append(out.Data, desc)
 	}
 	slices.SortFunc(out.Data, func(a, b policyDataDescription) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), compareNullable(a.Target, b.Target),

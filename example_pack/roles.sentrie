@@ -1,0 +1,24 @@
+-- SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+-- SPDX-License-Identifier: Apache-2.0
+
+namespace sh/sentrie/example/roles
+
+shape Role {
+  grants: list[string]
+}
+
+-- The value comes from the file. A rule reads it with `data roles`.
+data roles: dict[Role] default "data/roles.json"
+
+policy grants {
+  fact role: string
+  fact action: string
+
+  let roles = data roles
+
+  rule allow = default false when roles[role] is defined {
+    yield action in roles[role].grants
+  }
+
+  export decision of allow
+}

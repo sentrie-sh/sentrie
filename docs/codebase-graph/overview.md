@@ -258,7 +258,8 @@ graph TD
 - [[runtime.js.alias_runtime]] - CommonJS VM host
 - [[runtime.js.registry]] - module resolution and compilation
 - [[runtime.modules]] - JavaScript module binding and per-call VMs
-- [[runtime.pack_data]] - pack data reads and once-per-executor type validation
+- [[index.data]] - data declarations, exports and the reads that name them
+- [[runtime.data]] - data values and the `data <name>` expression
 
 ### Function / Endpoint
 
@@ -274,7 +275,6 @@ graph TD
 - [[index.constraint_args]] - static constraint argument check
 - [[index.ident_check]] - static undefined identifier check
 - [[index.import_withs]] - unknown `with` fact check for imports
-- [[index.pack_data]] - `data` declarations must name loaded manifest entries
 - [[index.is_resolve]] - `is` shape-or-value resolution
 - [[index.literal_yield]] - static literal type check
 - [[index.resolve]] - symbol resolution
@@ -292,7 +292,7 @@ graph TD
 - [[parser.export_shape]] - shape export parsing
 - [[parser.expression]] - Pratt expression driver
 - [[parser.fact]] - fact declaration parsing
-- [[parser.data]] - pack data declaration parsing (contextual `data` keyword)
+- [[parser.data]] - data declaration, export and read parsing (contextual `data` word)
 - [[parser.fqn]] - fully-qualified name parsing
 - [[parser.infix]] - infix operator parsing
 - [[parser.is]] - `is` expression parsing

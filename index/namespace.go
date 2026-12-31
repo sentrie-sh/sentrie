@@ -19,6 +19,8 @@ type Namespace struct {
 	Derives       map[string]*Derive
 	ShapeExports  map[string]*ExportedShape
 	DeriveExports map[string]*ExportedDerive
+	Data          map[string]*Data
+	DataExports   map[string]*ast.ExportDataStatement
 }
 
 func (ns *Namespace) addChild(child *Namespace) error {
@@ -50,6 +52,9 @@ func (ns *Namespace) checkNameAvailable(name string) error {
 	if other, ok := ns.Derives[name]; ok {
 		return xerr.ErrConflict("derive declaration", ns.Statement.Span(), other.Span())
 	}
+	if other, ok := ns.Data[name]; ok {
+		return xerr.ErrConflict("data declaration", ns.Statement.Span(), other.Statement.Span())
+	}
 	return nil
 }
 
@@ -64,6 +69,8 @@ func createNamespace(node *ast.NamespaceStatement) *Namespace {
 		Derives:       make(map[string]*Derive),
 		ShapeExports:  make(map[string]*ExportedShape),
 		DeriveExports: make(map[string]*ExportedDerive),
+		Data:          make(map[string]*Data),
+		DataExports:   make(map[string]*ast.ExportDataStatement),
 	}
 }
 

@@ -9,7 +9,7 @@ tags: validation, cycle-detection, dependency-graph, lifecycle
 # Node: index.Validate (Validation Pipeline)
 
 ## 1. Architectural Role & Intent
-The gate every policy pack must pass before execution. `Validate` first settles the right-hand side of every `x is Name` ([[index.is_resolve]]), then resolves every other shape name in a type ([[index.shape_refs]]), then runs twelve checks in a fixed order - identifier reference cycles, self-references ([[index.self_reference]]), undefined identifiers ([[index.ident_check]]), rule cycles, unknown `with` fact names on imports, pack data names, shape cycles, derive cycles, derive purity, call targets, builtin call checking, and constraint arguments - then stores the rule and shape DAGs on the index and triggers [[index.commit]]. It is `sync.Once`-guarded, so an index is validated exactly once and the verdict is cached for its lifetime.
+The gate every policy pack must pass before execution. `Validate` first settles the right-hand side of every `x is Name` ([[index.is_resolve]]), then resolves every other shape name in a type ([[index.shape_refs]]), then runs twelve checks in a fixed order - identifier reference cycles, self-references ([[index.self_reference]]), undefined identifiers ([[index.ident_check]]), rule cycles, unknown `with` fact names on imports, data declarations and reads, shape cycles, derive cycles, derive purity, call targets, builtin call checking, and constraint arguments - then stores the rule and shape DAGs on the index and triggers [[index.commit]]. It is `sync.Once`-guarded, so an index is validated exactly once and the verdict is cached for its lifetime.
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -25,7 +25,7 @@ The gate every policy pack must pass before execution. `Validate` first settles 
 | `index.validate` | `CALLS` | [[index.self_reference]] | Second check, right after reference cycles: a rule or let that reads itself, resolved by scope. |
 | `index.validate` | `CALLS` | [[index.ident_check]] | Third check: every identifier evaluated as a value must name something at its site. |
 | `index.validate` | `CALLS` | [[index.import_withs]] | Fifth check, right after `detectRuleCycle` has resolved every imported policy. |
-| `index.validate` | `CALLS` | [[index.pack_data]] | Sixth check: every `data` declaration names a loaded `[data]` entry. |
+| `index.validate` | `CALLS` | [[index.data]] | Sixth check: every `data` read and export resolves, and every default file is loaded. |
 | `index.validate` | `CALLS` | [[index.derive_cycle]] | Eighth check in the pipeline. |
 | `index.validate` | `CALLS` | [[index.derive_purity]] | Ninth check. |
 | `index.validate` | `CALLS` | [[index.call_check]] | Tenth check: unknown callees, calls to non-callable values, let-lambda arity. |

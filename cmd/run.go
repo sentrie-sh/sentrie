@@ -128,6 +128,19 @@ func newGrantedExecutor(ctx context.Context, stderr io.Writer, idx *index.Index,
 	return exec, nil
 }
 
+// checkDataSupplied fails when a data declaration has no default: nothing else
+// can supply a value yet, and an evaluation must not start without one.
+// validate does not check this, since the pack itself is sound.
+func checkDataSupplied(idx *index.Index) error {
+	var errs []error
+	for _, d := range idx.AllData() {
+		if d.DefaultFile() == "" {
+			errs = append(errs, fmt.Errorf("data '%s' at %s has no value: it declares no default", d.FQN, d.Statement.Span()))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // explainDenial says how to grant what err reports as not granted.
 func explainDenial(err error) error {
 	if !errors.Is(err, xerr.ErrNotGranted) {

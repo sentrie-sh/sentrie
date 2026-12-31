@@ -123,6 +123,10 @@ type executorImpl struct {
 	evalTimeout      time.Duration
 	capabilities     *capabilities.Capabilities // operator grant; nil allows everything (WithCapabilities)
 
+	// data holds the value of every declaration that has one. It is written
+	// only by loadData, before the executor is shared.
+	data map[*index.Data]box.Value
+
 	// modules holds every loaded module for the executor's lifetime, keyed by
 	// module path. Its size is bounded by the pack's distinct `use` targets, so
 	// it needs no eviction (#191).
@@ -165,11 +169,11 @@ func NewExecutor(idx *index.Index, opts ...NewExecutorOption) (Executor, error) 
 		opt(exec)
 	}
 
-	// Static pack data is validated against its declared types once, here,
-	// so a pack whose data does not match fails before serving a request.
+	// Each bundled default is checked against its declared type once, here, so
+	// a pack whose data does not match fails before serving a request.
 	// The check is CPU-only over data already in memory; NewExecutor has no
 	// caller context to bound it with.
-	if err := exec.validatePackData(context.Background()); err != nil {
+	if err := exec.loadData(context.Background()); err != nil {
 		return nil, err
 	}
 
