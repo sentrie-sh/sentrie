@@ -29,7 +29,11 @@ type DecisionRequest struct {
 // it, something in front of Sentrie may have looked at the other one.
 func decodeDecisionRequest(body []byte) (*DecisionRequest, error) {
 	var members map[string]jsontext.Value
-	if err := jsonv2.Unmarshal(body, &members); err != nil {
+	err := jsonv2.Unmarshal(body, &members)
+	if mistyped := (*jsonv2.SemanticError)(nil); errors.As(err, &mistyped) {
+		return nil, errors.New(`must be a JSON object with the member "facts"`)
+	}
+	if err != nil {
 		return nil, errors.New(xerr.Excerpt("invalid JSON: "+err.Error(), 500))
 	}
 	req := &DecisionRequest{}

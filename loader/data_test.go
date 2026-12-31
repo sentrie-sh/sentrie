@@ -258,7 +258,7 @@ func (s *LoaderTestSuite) TestDecodeDataJSONErrorsAreShort() {
 func (s *LoaderTestSuite) TestFactsAndDataDecodeAlike() {
 	for _, doc := range []string{
 		`{"a": 9007199254740993, "b": [1.5, null, {"c": "\u00e9"}]}`, `{}`, ` {"a": 1} `, `{"__proto__": 1}`,
-		`{"a": 1, "a": 2}`, `{"a": {"b": 1, "\u0062": 2}}`, `{"a": 1} 2`, `{"a": 1e400}`, "{\"a\": \"\xff\"}", `{`, ``,
+		`{"a": 1, "a": 2}`, `{"a": {"b": 1, "\u0062": 2}}`, `{"a": 1} 2`, `{"a": 1e400}`, "{\"a\": \"\xff\"}", `{"a": "\ud800"}`, `{"a": "\ud83d\ude00"}`, `{`, ``,
 	} {
 		data, dataErr := DecodeDataJSON([]byte(doc))
 		facts, factsErr := DecodeFactsJSON([]byte(doc))

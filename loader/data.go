@@ -142,7 +142,9 @@ func DecodeFactsJSON(content []byte) (map[string]any, error) {
 
 // decodeJSON decodes exactly one JSON document. A name that occurs twice in an object
 // is an error: one of its values would be lost without a word, maybe from a deny list,
-// and whoever checked the document before may have looked at the other one.
+// and whoever checked the document before may have looked at the other one. So is text
+// that is not valid Unicode, a lone surrogate such as "\ud800" included: encoding/json
+// replaces it, which can make two different names the same.
 //
 // An error holds only a short piece of the document.
 func decodeJSON(content []byte) (any, error) {

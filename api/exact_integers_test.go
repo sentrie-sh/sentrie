@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
@@ -59,8 +60,13 @@ func (s *APITestSuite) TestDecisionRejectsAmbiguousRequests() {
 		`{"facts": {"id": 1, "other": 1}} {"facts": {"id": 2, "other": 1}}`: `after top-level value`,
 		"{\"facts\": {\"id\": 1, \"other\": 1, \"x\": \"a\xff\"}}":          `UTF-8`,
 		`{"facts": [1]}`: `facts: must be a JSON object`,
-		`[]`:             `invalid JSON`,
+		`[]`:             `must be a JSON object with the member "facts"`,
+		`"facts"`:        `must be a JSON object with the member "facts"`,
 		``:               `invalid JSON`,
+		`{"facts": {"id": 1, "other": 1, "x": "a\ud800b"}}`:                                      `surrogate`,
+		`{"facts": {"id": 1, "other": 1, "\ud800": 1, "\ud801": 2}}`:                             `surrogate`,
+		`{"facts": {"id": 1, "other": 1}, "comment": {"a": 1, "a": 2}}`:                          `duplicate object member name`,
+		`{"` + strings.Repeat("A", 100_000) + `": 1, "` + strings.Repeat("A", 100_000) + `": 2}`: `duplicate object member name`,
 	} {
 		rec := s.postDecision(api, "/decision/ints/test/p/echo", body)
 		s.Equal(http.StatusBadRequest, rec.Code, body)
@@ -68,6 +74,7 @@ func (s *APITestSuite) TestDecisionRejectsAmbiguousRequests() {
 		s.Require().NoError(json.Unmarshal(rec.Body.Bytes(), &problem), rec.Body.String())
 		s.Equal("Invalid JSON", problem.Title, body)
 		s.Contains(problem.Detail, want, body)
+		s.Less(len(problem.Detail), 600, "a detail quotes only a piece of the body")
 	}
 	for _, body := range []string{
 		`{"Facts": {"id": 1, "other": 1}}`, // any case, as before
