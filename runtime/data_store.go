@@ -27,8 +27,8 @@ import (
 // everyone. The failed rule reports `unknown`.
 var ErrDataNotReady = errors.New("data is not ready")
 
-// defaultBind is the bind name of a value that came from the pack.
-const defaultBind = "default"
+// DefaultBind is the DataStatus.Bind of a value that came from the pack.
+const DefaultBind = "default"
 
 // DataStore holds the current value of every data declaration of one executor.
 // A delivery replaces the snapshot and never changes one, so a decision that
@@ -55,8 +55,9 @@ type dataFetch struct {
 //
 // Only one load of a bind runs at a time: a call made during one waits for it
 // and returns its result, the starting call's cancellation included. So ctx must
-// be the engine's and never a request's. The text of load's error reaches
-// clients in the error of a waiting rule, so it must not hold a secret.
+// be the engine's and never a request's. A rule that waited is told only that
+// the load failed: clients see its error, and load's can hold hosts or data. The
+// caller logs it.
 func (s *DataStore) Fetch(ctx context.Context, bind string, names []string, load func(context.Context) (DataDelivery, error)) (err error) {
 	s.fetchesMu.Lock()
 	if running := s.fetches[bind]; running != nil {
@@ -107,7 +108,7 @@ func (s *DataStore) fetching(d *index.Data) *dataFetch {
 
 // dataSnapshot is immutable once published.
 type dataSnapshot struct {
-	seq      uint64
+	seq      uint64 // the same in two snapshots with the same values
 	versions map[*index.Data]*dataVersion
 }
 
@@ -123,7 +124,7 @@ type dataVersion struct {
 	// typed caches the value bound to the type of each let that reads it, so a
 	// large dataset is checked once per version and type. The keys come from
 	// the pack's source, which bounds it.
-	typed sync.Map // letType -> box.Value
+	typed *sync.Map // letType -> box.Value
 }
 
 func (v *dataVersion) stale(at time.Time) bool {
@@ -136,6 +137,11 @@ type DataDelivery struct {
 	Version string               // the source's own version, such as an ETag
 	At      time.Time            // when the source produced or confirmed it; max_age counts from here
 	Values  map[string]box.Value // by the declaration's FQN
+
+	// Unchanged says that the bind's last delivery, with the same Version, is
+	// still what the source has. Values is then ignored: the values stay, and so
+	// does everything cached for them, and their max_age counts from At.
+	Unchanged bool
 }
 
 // Deliver checks each value against its declaration's type and publishes those
@@ -155,6 +161,18 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
 
+	if d.Unchanged {
+		confirmed := map[*index.Data]*dataVersion{}
+		for decl, cur := range s.pin().versions {
+			if cur.bind == d.Bind && cur.id == d.Version && d.At.After(cur.at) {
+				confirmed[decl] = newDataVersion(decl, d, cur.value)
+				confirmed[decl].typed = cur.typed
+			}
+		}
+		s.publish(confirmed, false)
+		return nil
+	}
+
 	declared := map[string]*index.Data{}
 	for _, decl := range s.exec.index.AllData() {
 		declared[decl.FQN.String()] = decl
@@ -172,31 +190,49 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 		}
 		value, err := s.exec.checkDataValue(ctx, decl, d.Values[name])
 		if err != nil {
-			errs = append(errs, fmt.Errorf("value of data '%s' from bind '%s' does not match its declared type: %w", name, d.Bind, err))
+			errs = append(errs, fmt.Errorf("value of data '%s' from bind '%s' does not match its declared type: %s", name, d.Bind, shorten(err.Error())))
 			continue
 		}
-		v := &dataVersion{bind: d.Bind, id: d.Version, value: value, at: d.At}
-		if decl.MaxAge > 0 {
-			v.expires = d.At.Add(decl.MaxAge)
-		}
-		accepted[decl] = v
+		accepted[decl] = newDataVersion(decl, d, value)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	s.publish(accepted)
+	s.publish(accepted, true)
 	return errors.Join(errs...)
 }
 
-// publish makes a snapshot with the changed versions current. The caller holds
-// writing, or has not shared the store yet.
-func (s *DataStore) publish(changed map[*index.Data]*dataVersion) {
+// shorten cuts the text of a type error, which quotes the value and so could be
+// as long as the dataset.
+func shorten(text string) string {
+	const limit = 500
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[:limit], "") + "... (cut)"
+}
+
+func newDataVersion(decl *index.Data, d DataDelivery, value box.Value) *dataVersion {
+	v := &dataVersion{bind: d.Bind, id: d.Version, value: value, at: d.At, typed: &sync.Map{}}
+	if decl.MaxAge > 0 && !d.At.IsZero() { // a default has no time
+		v.expires = d.At.Add(decl.MaxAge)
+	}
+	return v
+}
+
+// publish makes a snapshot with the changed versions current. newValues says
+// that some value differs, which ends the life of memoized calls. The caller
+// holds writing, or has not shared the store yet.
+func (s *DataStore) publish(changed map[*index.Data]*dataVersion, newValues bool) {
 	if len(changed) == 0 {
 		return
 	}
 	next := &dataSnapshot{seq: 1, versions: map[*index.Data]*dataVersion{}}
 	if cur := s.current.Load(); cur != nil {
-		next.seq = cur.seq + 1
+		next.seq = cur.seq
+		if newValues {
+			next.seq++
+		}
 		maps.Copy(next.versions, cur.versions)
 	}
 	maps.Copy(next.versions, changed)
@@ -307,7 +343,7 @@ func (s *DataStore) read(ctx context.Context, pin *dataPin, d *index.Data) (*dat
 		return pin.settle(d, now), nil
 	}
 	if running != nil && running.err != nil {
-		problem = fmt.Sprintf("%s, and fetching it failed: %s", problem, running.err)
+		problem += ", and loading it failed; the log says why"
 	}
 	return nil, fmt.Errorf("%w: data '%s' cannot be read: %s", ErrDataNotReady, d.FQN, problem)
 }

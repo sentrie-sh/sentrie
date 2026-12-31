@@ -52,7 +52,7 @@ func (s *RunfileTestSuite) TestParseErrors() {
 		{"date for a list", "[capabilities]\nenv = 2026-01-01", "wrong type"},
 		{"section is not a table", "capabilities = true", "1:"},
 		{"section is a list of tables", "[[capabilities]]\nbuiltins = []", ""},
-		{"unknown table", "[port.x]\nadapter = \"https\"", `unknown table "port"; allowed: capabilities`},
+		{"unknown table", "[serve]\nlisten = 1", `unknown table "serve"; allowed: bind, capabilities, port`},
 		{"table in another case", "[Capabilities]\nbuiltins = [\"now\"]", `unknown table "Capabilities"`},
 		{"unknown key", "[capabilities]\nbuiltin = []", `[capabilities]: unknown key "builtin"; allowed: builtins, `},
 		{"key in another case", "[capabilities]\nBuiltins = [\"now\"]", `unknown key "Builtins"`},

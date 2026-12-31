@@ -1,0 +1,49 @@
+---
+id: ports
+type: System / Package
+language: Go
+file_path: ports/
+tags: external-data, polling, https, single-flight, backoff, deployment
+---
+
+# Node: ports (External Data)
+
+## 1. Architectural Role & Intent
+Fills data declarations from outside the pack, as the `[port.*]` and `[bind.*]` tables of the [[runfile]] say ([#339](https://github.com/sentrie-sh/sentrie/issues/339)). Policies never fetch: they read [[runtime.data_store]], and this package delivers to it. `ports.go` decides when to load, and `https.go` is the one transport so far.
+
+## 2. Graph Edges (Strict Relational Data)
+
+| Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
+| :--- | :--- | :--- | :--- |
+| `ports` | `DEPENDS_ON` | [[runfile]] | The checked port and bind tables, and `URLOf`. |
+| `ports` | `READS_FROM` | [[index.data]] | Names, defaults and `max_age` of the declarations. |
+| `ports` | `CALLS` | [[runtime.data_store]] | `Fetch`, which delivers and makes reads wait. |
+| `ports` | `CALLS` | [[loader]] | `DecodeDataJSON` and the size limit. |
+| `ports` | `READS_FROM` | [[infra.network_sockets]] | One GET per load. |
+| `ports` | `READS_FROM` | [[infra.os_environment]] | Tokens. |
+| [[cmd]] | `CALLS` | `ports` | `exec`, `bench` and `serve` load; `validate` only checks. |
+
+## 3. Interface Contracts & Public Surface
+
+- **Signature:** `Check(rf, idx) -> error` / `Unfed(rf, idx) -> []*index.Data` / `Warnings(rf, idx) -> []string`
+  - **Behavior:** Compare the runfile with the pack: binds that feed an undeclared name, declarations with neither a default nor a bind, and declarations that go stale between two loads.
+  - **Side Effects:** None.
+
+- **Signature:** `New(rf, getenv) -> (*Loader, error)`
+  - **Behavior:** Prepares every bind and reads the tokens. Connects to nothing.
+  - **Exceptions:** A token variable that is not set.
+
+- **Signature:** `(*Loader).LoadOnce(ctx, store) -> error`
+  - **Behavior:** Loads all binds at the same time and waits. The error names each one that failed.
+
+- **Signature:** `(*Loader).Start(ctx, store)`
+  - **Behavior:** One goroutine per bind loads now and after every `refresh`, until `ctx` ends. Returns when the first loads are running, so a decision made afterwards waits for them.
+  - **Side Effects:** Logs new versions, failures and recoveries.
+
+## 4. Operational Context & Gotchas
+- **Statefulness:** Each bind keeps the ETag and digest of the last dataset that every declaration took. After any failure it forgets them, because a declaration may then hold an older version than its neighbours, and a 304 would leave it there.
+- **Performance/Scale Notes:** Loads start `refresh` apart, counted from their beginning. After failures the wait is 1s, 2s, 4s and so on, at most `refresh` or 5 minutes. A dataset is held in memory, at most 16 MiB of JSON.
+- **Dependencies Risk:**
+  - **Redirects are not followed,** so neither the token nor the trust in the source moves to another host.
+  - **Errors here go to the log or to the operator's terminal, never into a decision.** They hold no URL and no token, but a type error can quote part of the data.
+  - **`max_age` counts from the start of the request,** and the request asks caches on the way to revalidate.

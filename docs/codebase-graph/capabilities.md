@@ -42,7 +42,7 @@ The operator's grant: which builtins, which `@sentrie/*` modules and which envir
 
 ## 4. Operational Context & Gotchas
 - **Statefulness:** A grant is read-only once a command has resolved it, and is shared by the index check, the executor and the JS registry.
-- **Nil and zero are opposites.** The zero grant denies everything. Nil means no grant applies, for callers that only inspect a pack (`validate` without a runfile, `pack describe`) and for tests. A command that evaluates a pack must never pass nil; `resolveGrant` in [[cmd]] guarantees that.
+- **Nil and zero are opposites.** The zero grant denies everything. Nil means no grant applies, for callers that only inspect a pack (`validate` without a runfile, `pack describe`) and for tests. A command that evaluates a pack must never pass nil; `resolveRunfile` in [[cmd]] guarantees that.
 - **Three checks, two times.** `index.CheckCapabilities` covers Sentrie source; `runtime.CheckModuleGrants` scans static `require("...")` calls in compiled pack TypeScript at load; the registry gate in `LoadRequire` catches everything at run time, including dynamic `require(expr)`. Dropping the runtime gate opens a gap; dropping the load-time scan only delays the failure to the first request.
 - **Membership is a linear scan.** That is fine for hand-written lists, and it runs once per builtin dispatch.
 - **Only `env` is intersected with the pack's permissions.** `fs_read` and `net` gate nothing yet ([#316](https://github.com/sentrie-sh/sentrie/issues/316)).

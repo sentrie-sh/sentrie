@@ -9,7 +9,7 @@ tags: infrastructure, boundary, networking, serving, security
 # Node: Network Sockets (TCP Listeners)
 
 ## 1. Architectural Role & Intent
-The TCP listeners that make Sentrie a service rather than a command. This is the system's only inbound network boundary: every request that reaches [[api.handle_decision]] arrives through a socket opened here, and the facts in those request bodies are the least trusted input the engine handles.
+The TCP listeners that make Sentrie a service rather than a command. They are the system's only inbound network boundary: every request that reaches [[api.handle_decision]] arrives through a socket opened here, and the facts in those request bodies are the least trusted input the engine handles. The node also covers the outgoing connections of [[ports]].
 
 Modelled as its own node because listener lifecycle is where several independent defects converge - bind failures after startup are unreportable, and shutdown severs connections rather than draining them. None of those are visible from any single consuming node.
 
@@ -18,6 +18,7 @@ Modelled as its own node because listener lifecycle is where several independent
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | [[api.http]] | `MUTATES` | `infra.network_sockets` | Binds and closes TCP listeners. |
+| [[ports]] | `READS_FROM` | `infra.network_sockets` | GET requests to the sources a runfile names. The only outgoing traffic. |
 
 ## 3. Interface Contracts & Public Surface
 

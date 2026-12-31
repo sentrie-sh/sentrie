@@ -20,7 +20,8 @@ import (
 	"github.com/sentrie-sh/sentrie/pack"
 )
 
-// MaxDataFileSize bounds each default file of a data declaration. Data is held
+// MaxDataFileSize bounds each default file of a data declaration, and each
+// dataset that a port loads. Data is held
 // in memory for the executor's lifetime and boxed once, so an unbounded file
 // would be an unbounded allocation at pack load.
 const MaxDataFileSize int64 = 16 << 20 // 16 MiB
@@ -62,7 +63,7 @@ func loadDataDefaults(ctx context.Context, p *pack.PackFile, programs []*ast.Pro
 		}
 		content, err := readDataFile(root, file)
 		if err == nil {
-			p.DataValues[file], err = decodeDataJSON(content)
+			p.DataValues[file], err = DecodeDataJSON(content)
 		}
 		if err != nil {
 			return fmt.Errorf("default %q of data '%s' at %s: %w", d.Default.Value, d.Name, d.Default.Span(), err)
@@ -112,14 +113,14 @@ func readDataFile(root *os.Root, file string) ([]byte, error) {
 	return content, nil
 }
 
-// decodeDataJSON decodes one JSON document the way request facts are decoded
+// DecodeDataJSON decodes one JSON document the way request facts are decoded
 // (encoding/json into Go values, then box.FromBoundaryAny), so data and facts
 // with the same JSON produce the same values. Number handling therefore follows
 // any change to fact decoding (#166 tracks exact large integers; when fact
 // decoding moves to json.Decoder.UseNumber this decoder must move with it).
 // Unlike the fact decoder, trailing content after the document is an error: a
 // data file holds exactly one value.
-func decodeDataJSON(content []byte) (box.Value, error) {
+func DecodeDataJSON(content []byte) (box.Value, error) {
 	dec := json.NewDecoder(bytes.NewReader(content))
 	var raw any
 	if err := dec.Decode(&raw); err != nil {

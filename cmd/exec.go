@@ -134,19 +134,22 @@ func execCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	rf, err := resolveRunfile(input.Run, input.DevCapabilities, os.Stderr)
 	if err != nil {
 		return err
 	}
-	if err := checkDataSupplied(idx); err != nil {
+	if err := checkBinds(os.Stderr, idx, rf); err != nil {
 		return err
 	}
 
-	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, runtime.WithEvalTimeout(evalTimeout))
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, rf.Capabilities, runtime.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
+	if err := loadDataOnce(ctx, os.Stderr, exec, rf); err != nil {
+		return err
+	}
 
 	var factFlagMap map[string]any
 	decoder := json.NewDecoder(bytes.NewReader([]byte(input.Facts)))

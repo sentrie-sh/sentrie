@@ -52,6 +52,77 @@ Names are not checked against the builtins and modules this build ships. A file
 written for a newer Sentrie still loads, and a name this build does not know grants
 nothing.
 
+## `[port.<name>]` and `[bind.<name>]`
+
+A pack declares the data it needs (`data flags: Flags`). Ports and binds say where
+that data comes from. A **port** is a connection to a source. A **bind** is one
+dataset on it and the declarations that it feeds. Both names are yours to choose.
+
+```toml
+[port.config_api]
+adapter = "https"
+url = "https://config.internal/v1"
+refresh = "5m"
+timeout = "2s"
+auth = { bearer = { env = "CONFIG_TOKEN" } }
+
+[bind.flags]
+port = "config_api"
+path = "/flags?env=prod"
+data = ["acme/authz/flags"]
+```
+
+This loads `https://config.internal/v1/flags?env=prod` when Sentrie starts and then
+every five minutes, and gives the JSON document to `data flags` of `acme/authz`.
+
+| Port key | Required | Meaning |
+|-----|------|---------|
+| `adapter` | yes | How data arrives. Only `"https"` exists today. |
+| `url` | yes | Address of the source, without a user name, password, query or fragment. `http://` is accepted only for `localhost` and loopback addresses. |
+| `refresh` | yes | Time between the starts of two loads. At least `"1s"`. |
+| `timeout` | no | Limit on one load, from the request to the last byte. `"5s"` by default. |
+| `auth` | no | `{ bearer = { env = "NAME" } }` sends the value of the variable `NAME` as a bearer token. The token itself is never written in the file. It needs no `env` grant, and it is an error if the variable is not set when the pack is run. |
+
+| Bind key | Required | Meaning |
+|-----|------|---------|
+| `port` | yes | Name of the port. |
+| `path` | yes | Path of the dataset under the port's `url`. It starts with `/` and may have a query. |
+| `data` | yes | Full names of the declarations to feed. |
+
+These are errors: a bind to a port that does not exist, a declaration in two binds, a
+name that the pack does not declare, a `path` with `//`, `.` or `..` in it, an `env` that
+cannot be a variable name, and a bind called `default`, which is what traces call a value
+from the pack.
+
+### How data is loaded
+
+- The answer must have status 200 and hold one JSON document of at most 16 MiB.
+  Redirects are not followed, so a token never reaches another host.
+- Every declaration checks the document against its own type. One that rejects it keeps
+  its last value, and the others take the new one.
+- An `ETag` is sent back as `If-None-Match`, and a 304 confirms the value. Traces and
+  `/health/deep` show the `ETag` as the version, or the SHA-256 of the document.
+- `max_age` in the pack counts from the start of the load that last delivered or
+  confirmed the value. A `refresh` that is not shorter than `max_age` is a warning.
+- One load per bind runs at a time. After a failure the next one starts after 1s, then
+  2s, 4s and so on, but never later than `refresh` or five minutes.
+- Why a load failed is in the log. A decision's error says only that it failed, because
+  API clients see it.
+
+### What a decision sees
+
+- `serve` starts at once and loads in the background. A rule that reads data with no
+  value, or with one older than its `max_age`, waits for the load that is running. If
+  that load fails, or none is running, the rule fails.
+- A `default` is the fallback of a declaration that has a bind: it is the value until a
+  load has succeeded, and `serve` does not wait. `/health/deep` then stays healthy and
+  shows the bind `default`. A default does not replace a loaded value that is older than
+  its `max_age`. Leave the default out if the pack must not decide without the real data.
+- `exec` and `bench` load every bind once and wait before they evaluate. Data that does
+  not load has its default, with a warning. Without a default, the command fails.
+  A `bench` run that lasts longer than a `max_age` fails too, since it does not load again.
+- `validate` checks the tables against the pack. It loads nothing and reads no token.
+
 ## Without a runfile
 
 - `exec`, `serve` and `bench` grant nothing, so a pack that calls a builtin or loads a

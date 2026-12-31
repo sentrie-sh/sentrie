@@ -150,13 +150,13 @@ func (s *CmdTestSuite) TestDevCapabilitiesGrantEverythingAndMarkTheTrace() {
 // --dev-capabilities widens what the runfile grants without replacing it: a
 // runfile named by SENTRIE_RUN must still load, and its deterministic_js holds.
 func (s *CmdTestSuite) TestDevCapabilitiesKeepTheRunfile() {
-	grant, err := resolveGrant(s.writeRunfile("deterministic_js = true"), true, io.Discard)
+	rf, err := resolveRunfile(s.writeRunfile("deterministic_js = true"), true, io.Discard)
 	s.Require().NoError(err)
-	s.True(grant.AllowsBuiltin("count"))
-	s.True(grant.DeterministicJS())
+	s.True(rf.Capabilities.AllowsBuiltin("count"))
+	s.True(rf.Capabilities.DeterministicJS())
 
 	s.T().Setenv(constants.EnvRun, s.writeRunfile("unknown = true"))
-	_, err = resolveGrant("", true, io.Discard)
+	_, err = resolveRunfile("", true, io.Discard)
 	s.Require().ErrorContains(err, `unknown key "unknown"`)
 }
 
