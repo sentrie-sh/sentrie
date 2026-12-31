@@ -23,6 +23,7 @@ The read-side API of the index: exact-match lookups for namespaces, policies, sh
 | [[index.shape]] | `CALLS` | [[index.resolve]] | `resolveWithBase` calls `VerifyShapeExported` on a qualified base's namespace and builds qualified names with `ShapeFQN`. |
 | [[index.validate]] | `CALLS` | [[index.resolve]] | Rule-cycle detection resolves imported policies. |
 | [[runtime]] | `CALLS` | [[index.resolve]] | Entry point for evaluating a named policy or rule. |
+| [[api.handle_decision]] | `CALLS` | [[index.resolve]] | Checks that the requested rule is exported before evaluating it. |
 
 ## 3. Interface Contracts & Public Surface
 

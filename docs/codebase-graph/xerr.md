@@ -56,7 +56,7 @@ tags: error-taxonomy, diagnostics, sentinel-errors, failure-modes
   - **Exceptions:** N/A.
 
 - **Signature:** `ErrPolicyNotFound(fqn)` / `ErrRuleNotFound(fqn)` / `ErrShapeNotFound(name)` / `ErrNamespaceNotFound(name)` / `ErrNotExported(fqn)`
-  - **Behavior:** Resolution failures keyed by fully-qualified name. `ErrNotExported` distinguishes "exists but is not part of the public surface" from "does not exist", which matters for the [[api]] decision endpoint.
+  - **Behavior:** Resolution failures keyed by fully-qualified name. `ErrNotExported` distinguishes "exists but is not part of the public surface" from "does not exist". The [[api]] decision endpoint hides that difference for the rule named in the request, which gets `ErrRuleNotFound` in both cases; an unexported rule reached through an import is still reported as not exported, in a 500 ([#364](https://github.com/sentrie-sh/sentrie/issues/364)).
   - **Side Effects:** None.
   - **Exceptions:** N/A (constructors).
 
