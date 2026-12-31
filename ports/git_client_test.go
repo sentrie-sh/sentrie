@@ -32,7 +32,7 @@ func pkt(text string) string { return fmt.Sprintf("%04x%s", len(text)+4, text) }
 
 func gitID(kind string, data []byte, newHash func() hash.Hash) string {
 	h := newHash()
-	fmt.Fprintf(h, "%s %d\x00", kind, len(data))
+	_, _ = fmt.Fprintf(h, "%s %d\x00", kind, len(data))
 	h.Write(data)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -212,6 +212,7 @@ func (s *PortsTestSuite) TestGitClientAdvertisement() {
 		"nothing":              {"", notGit},
 		"only the service":     {pkt("# service=git-upload-pack\n") + flush, notGit},
 		"cut off":              {pkt(v2), "ends too early"},
+		"refusal at once":      {pkt("ERR Repository not found.\n"), "the source refused: Repository not found."},
 		"refusal":              {pkt(v2) + pkt("ERR no such repository\n"), "the source refused: no such repository"},
 		"unknown object names": {advertisement(v2, "object-format=sha3\n"), `unknown object format "sha3"`},
 	} {

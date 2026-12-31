@@ -58,3 +58,8 @@
 ### 16:20 - Checkpoint
 - git itself keeps each ref once: a loose and a packed one of the same name come out as one line. Only a damaged `packed-refs` lists one twice, with commits that can differ, and `git fsck` reports it. So the error for a repeated ref stays.
 - The user asked for checkpoints, so this is pushed unfinished. The tests of the changed packages pass. Still open: the rest of the git tests, a look at every way to inject text (terminal output, `__proto__` in JavaScript modules), lint and the race detector.
+
+### 15:35 - The tests are done
+- The times of the entries from 15:25 on were guesses and too late. They were written between 14:55 and 15:15.
+- The tests cover crafted answers of a source, with three fuzz targets, and compare a real packed repository with git object by object. All 91 mutations of `git.go` and `git_client.go` are caught.
+- They found that a refusal before the version line, such as "Repository not found.", came out as "did not answer like a git repository". A timeout there did too. Only a malformed or cut off answer says that now.

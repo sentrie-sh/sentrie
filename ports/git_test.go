@@ -180,17 +180,6 @@ func (s *PortsTestSuite) gets(src *gitSource, value int, commit string) {
 	s.EqualValues(value, d.Values["a/x"].Any())
 }
 
-// emptyTMPDIR makes a TMPDIR whose leftovers the returned check reports.
-func (s *PortsTestSuite) emptyTMPDIR() func() {
-	dir := s.T().TempDir()
-	s.T().Setenv("TMPDIR", dir)
-	return func() {
-		left, err := filepath.Glob(filepath.Join(dir, "sentrie-git-*"))
-		s.Require().NoError(err)
-		s.Empty(left)
-	}
-}
-
 func (s *PortsTestSuite) TestGitLoadsAndNotices() {
 	g := s.gitServer()
 	first := g.commit(map[string]string{"data/x.json": "1", "other.json": "99"})

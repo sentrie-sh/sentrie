@@ -45,6 +45,7 @@ const gitObjectCost = 512
 const maxGitText = 300
 
 var (
+	errGitPacket   = errors.New("the source sent a malformed packet")
 	errGitTooLarge = errors.New("the source sent more than the limit")
 	errGitShort    = errors.New("the answer of the source ends too early")
 	errGitDelta    = errors.New("the source sent a malformed delta")
@@ -90,7 +91,7 @@ func (c *gitClient) connect(ctx context.Context) (*gitRemote, error) {
 	for {
 		line, end, err := in.next()
 		switch {
-		case err != nil && !version2:
+		case !version2 && (errors.Is(err, errGitPacket) || errors.Is(err, errGitShort)):
 			return nil, errors.New("the source did not answer like a git repository")
 		case err != nil:
 			return nil, err
@@ -352,7 +353,7 @@ func (p *pktReader) next() (line []byte, end bool, err error) {
 	n, err := strconv.ParseUint(string(p.buf[:4]), 16, 16)
 	switch {
 	case err != nil || n == 3 || n > maxPkt:
-		return nil, false, errors.New("the source sent a malformed packet")
+		return nil, false, errGitPacket
 	case n < 3:
 		return nil, true, nil
 	}
@@ -402,7 +403,7 @@ func (s *sideband) Read(b []byte) (int, error) {
 		case 3:
 			return 0, fmt.Errorf("the source failed: %s", xerr.Excerpt(string(bytes.TrimSpace(line[1:])), maxGitText))
 		default:
-			return 0, errors.New("the source sent a malformed packet")
+			return 0, errGitPacket
 		}
 	}
 	n := copy(b, s.left)
@@ -534,7 +535,7 @@ func (p *packReader) add(object gitObject) error {
 		object := added[len(added)-1]
 		added = added[:len(added)-1]
 		h := p.newHash()
-		fmt.Fprintf(h, "%s %d\x00", object.kind, len(object.data))
+		_, _ = fmt.Fprintf(h, "%s %d\x00", object.kind, len(object.data))
 		h.Write(object.data)
 		id := hex.EncodeToString(h.Sum(nil))
 		p.objects[id] = object
@@ -579,7 +580,7 @@ func (p *packReader) change(base gitObject, delta []byte) (gitObject, error) {
 	for len(delta) > 0 {
 		op := delta[0]
 		delta = delta[1:]
-		part := delta
+		var part []byte
 		if op&0x80 == 0 { // insert the next op bytes
 			if op == 0 || int(op) > len(delta) {
 				return gitObject{}, errGitDelta
