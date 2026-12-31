@@ -15,3 +15,10 @@
 - In the VMs, `__proto__` is a name like any other, and `Object.prototype` takes no new properties. Refusing such keys in facts was the alternative, but `constructor` is a fair key in data and leads to the same place.
 - Not done: freezing all built-in prototypes. A module that adds to `Array.prototype` works today, and assigning `toString` to an object would fail.
 - Checked and left as they are: refs, paths and tokens of the ports (the runfile and `net/http` refuse line breaks), HTTP answers (JSON with its content type), no shell, no templates.
+
+### 16:25 - Review of the injection fixes
+- The guard in the VMs held against 14 documents and 13 ways to copy or merge.
+- An error can have several lines, and one of them can come from a fact that it quotes. Every line after the first now starts with `  | `, so none looks like output of its own.
+- `fmt` printed file names and source as they are, and a pack can bring both. Fixed. Its diff keeps tabs and CRLF, so that it still applies to ordinary files.
+- Four parts of the fix had no test that fails without them. Added.
+- A careless merge can also overwrite methods that `Object.prototype` already has. That makes calls fail, and grants nothing by itself. Left as is and named in the PR.

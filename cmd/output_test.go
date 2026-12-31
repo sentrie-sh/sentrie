@@ -85,8 +85,52 @@ func (s *CmdTestSuite) TestAttachmentNamesCannotForgeLines() {
 	}
 }
 
-func (s *CmdTestSuite) TestPrintableKeepsLineBreaks() {
-	s.Equal("one [2J\ntwo  b", Printable("one\x1b[2J\ntwo\r\tb"))
+func (s *CmdTestSuite) TestPrintableMarksFurtherLines() {
+	s.Equal("one [2J\n  | two  b", Printable("one\x1b[2J\ntwo\r\tb"))
+}
+
+// hostileName is a file name that a pack can bring along.
+const hostileName = "a\x1b[2J\nok\u202e.sentrie"
+
+func (s *CmdTestSuite) TestFmtOutputCannotBeForged() {
+	dir := s.T().TempDir()
+	s.write(dir, hostileName, "-- \x1b[2J \r hidden\n"+fmtMessy)
+	s.write(dir, "broken"+hostileName, fmtBad)
+	for _, opts := range []fmtOptions{{check: true}, {diff: true}, {check: true, diff: true}} {
+		opts.paths = []string{dir, filepath.Join(dir, "missing"+hostileName)}
+		var stdout, stderr strings.Builder
+		s.Require().Error(runFmt(s.T().Context(), &stdout, &stderr, opts))
+		s.requirePrintable(stdout.String())
+		s.requirePrintable(stderr.String())
+		s.NotContains("\n"+stdout.String()+stderr.String(), "\nok")
+		s.Contains(stdout.String(), "a [2J ok .sentrie")
+		s.Contains(stderr.String(), "broken")
+		s.Contains(stderr.String(), "missing")
+	}
+}
+
+func (s *CmdTestSuite) TestPrintableDiffKeepsOrdinaryFiles() {
+	diff := unifiedDiff("a", "\tx  \u00e9\r\ny\n", "\tx\r\ny")
+	s.Equal(diff, printableDiff(diff))
+	s.Equal("-a b\r\n", printableDiff("-a\rb\r\n"))
+}
+
+func (s *CmdTestSuite) TestWarningsCannotBeForgedByAPack() {
+	dir := s.writeTestPack("namespace x\n")
+	s.write(dir, hostileName, nondeterministicPolicy)
+	out := s.captureStderr(func() {
+		s.Require().NoError(runValidateCLI(s.T().Context(), []string{"--pack-location", dir}))
+	})
+	s.requirePrintable(out)
+	s.Contains(out, "is nondeterministic")
+	s.NotContains(out, "\nok")
+}
+
+func (s *CmdTestSuite) TestPackDescribeEscapesTheTextOfAPack() {
+	dir := s.writeTestPack("namespace x\npolicy p {\n  description \"a\u009b31m\u202eb\"\n  rule ok = true\n  export decision of ok\n}\n")
+	out := s.describe(dir)
+	s.requirePrintable(out)
+	s.Contains(out, `a\u009b31m\u202eb`)
 }
 
 func (s *CmdTestSuite) TestJSONWriter() {

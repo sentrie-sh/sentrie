@@ -125,7 +125,7 @@ func fmtCmd(ctx context.Context, args []string) error {
 func runFmt(ctx context.Context, stdout, stderr io.Writer, opts fmtOptions) error {
 	files, walkErrs := collectFmtFiles(ctx, opts.paths, opts.shallow)
 	for _, e := range walkErrs {
-		_, _ = fmt.Fprintf(stderr, "%v\n", e)
+		_, _ = fmt.Fprintln(stderr, Printable(e.Error()))
 	}
 	failed := len(walkErrs)
 	changed := 0
@@ -138,7 +138,7 @@ func runFmt(ctx context.Context, stdout, stderr io.Writer, opts fmtOptions) erro
 		if err != nil {
 			// every error here already names the file (parse and format errors
 			// carry the filename; os errors carry the path)
-			_, _ = fmt.Fprintf(stderr, "%v\n", err)
+			_, _ = fmt.Fprintln(stderr, Printable(err.Error()))
 			failed++
 			continue
 		}
@@ -177,12 +177,12 @@ func fmtFile(ctx context.Context, stdout io.Writer, path string, opts fmtOptions
 
 	switch {
 	case opts.diff:
-		_, err = io.WriteString(stdout, unifiedDiff(filepath.ToSlash(path), string(src), string(out)))
+		_, err = io.WriteString(stdout, printableDiff(unifiedDiff(oneLine(filepath.ToSlash(path)), string(src), string(out))))
 		if err == nil && opts.check {
-			_, err = fmt.Fprintln(stdout, path)
+			_, err = fmt.Fprintln(stdout, oneLine(path))
 		}
 	case opts.check:
-		_, err = fmt.Fprintln(stdout, path)
+		_, err = fmt.Fprintln(stdout, oneLine(path))
 	default:
 		err = writeFileInPlace(path, src, out, info.Mode().Perm())
 	}

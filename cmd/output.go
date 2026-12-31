@@ -24,12 +24,30 @@ func oneLine(v any) string {
 	return xerr.Excerpt(fmt.Sprint(v), math.MaxInt)
 }
 
-// Printable does the same for a text whose line breaks are its own, such as a list
-// of errors.
+// Printable does the same for an error, which can have several lines. It marks those
+// after the first, since a line break can also come from a value that it quotes.
 func Printable(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		lines[i] = oneLine(line)
+	}
+	return strings.Join(lines, "\n  | ")
+}
+
+// printableDiff cleans the lines of a diff. It keeps tabs, and a carriage return at the
+// end of a line, so that the diff of an ordinary file still applies.
+func printableDiff(diff string) string {
+	lines := strings.Split(diff, "\n")
+	for i, line := range lines {
+		text, crlf := strings.CutSuffix(line, "\r")
+		cells := strings.Split(text, "\t")
+		for j, cell := range cells {
+			cells[j] = oneLine(cell)
+		}
+		lines[i] = strings.Join(cells, "\t")
+		if crlf {
+			lines[i] += "\r"
+		}
 	}
 	return strings.Join(lines, "\n")
 }
