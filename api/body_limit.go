@@ -6,7 +6,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 )
 
@@ -50,18 +49,6 @@ func (api *HTTPAPI) bodyOverLimit(r *http.Request) bool {
 func bodyTooLarge(err error) bool {
 	var maxErr *http.MaxBytesError
 	return errors.As(err, &maxErr)
-}
-
-// drainBody reads what is left of a body after its JSON value was decoded, so
-// a body whose first value fits but whose total size does not is still a 413.
-// Data after the value is otherwise ignored, as before. With no limit nothing
-// is read, since the rest could be unbounded.
-func (api *HTTPAPI) drainBody(r *http.Request) error {
-	if api.maxBodyBytes <= 0 {
-		return nil
-	}
-	_, err := io.Copy(io.Discard, r.Body)
-	return err
 }
 
 // writeBodyTooLarge answers 413 with a problem document naming the limit.

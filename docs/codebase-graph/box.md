@@ -56,7 +56,7 @@ tags: value-model, type-system, boundary-marshalling, runtime-data
   - **Behavior:** `ParseNumber` boxes a decimal that fits int64 as an exact integer and anything else `strconv.ParseFloat` accepts as a float; a magnitude float64 cannot hold returns `Undefined()` with the error. Used by `as number` casts and by `FromAny` for a `json.Number`. `Int` and `Float` box one representation explicitly.
 
 - **Signature:** `CheckJSONNumbers(x: any) -> error`
-  - **Behavior:** Walks a tree decoded with `json.Decoder.UseNumber` and reports the first number float64 cannot hold. With `UseNumber` the decoder no longer rejects `1e400`, so every fact decoder ([[cmd]] `exec`, [[api.handle_decision]]) calls this before the facts reach `FromAny`.
+  - **Behavior:** Walks a tree decoded with `json.Decoder.UseNumber` and reports the first number float64 cannot hold. With `UseNumber` the decoder no longer rejects `1e400`, so the decoder of facts and data in [[loader]] calls this before a value reaches `FromAny`.
   - **Side Effects:** None.
   - **Exceptions:** `number <n> is out of range`.
   - **Side Effects:** None.

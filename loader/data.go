@@ -116,37 +116,55 @@ func readDataFile(root *os.Root, file string) ([]byte, error) {
 	return content, nil
 }
 
-// DecodeDataJSON decodes one JSON document the way request facts are decoded
-// (json.Decoder.UseNumber, box.CheckJSONNumbers, then box.FromBoundaryAny), so
-// data and facts with the same JSON are equal, integers beyond 2^53 included.
-// Unlike the fact decoder, trailing content after the document is an error: a
-// data file holds exactly one value. So is a name that occurs twice in an object:
-// one of its values would be lost without a word, maybe from a deny list.
-//
-// An error holds only a short piece of the document.
+// DecodeDataJSON decodes a dataset, and DecodeFactsJSON the facts of a request. Both
+// are input to a policy from outside, so both go through decodeJSON: the same JSON
+// gives the same values, integers beyond 2^53 included, and the same errors.
 func DecodeDataJSON(content []byte) (box.Value, error) {
-	v, err := decodeDataJSON(content)
+	raw, err := decodeJSON(content)
 	if err != nil {
-		return box.Undefined(), errors.New(xerr.Excerpt(err.Error(), 500))
-	}
-	return v, nil
-}
-
-func decodeDataJSON(content []byte) (box.Value, error) {
-	dec := json.NewDecoder(bytes.NewReader(content))
-	dec.UseNumber()
-	var raw any
-	if err := dec.Decode(&raw); err != nil {
-		return box.Undefined(), fmt.Errorf("invalid JSON: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return box.Undefined(), errors.New("invalid JSON: unexpected content after the top-level value")
-	}
-	if err := jsonv2.Unmarshal(content, new(jsontext.Value)); err != nil {
-		return box.Undefined(), fmt.Errorf("invalid JSON: %w", err)
-	}
-	if err := box.CheckJSONNumbers(raw); err != nil {
 		return box.Undefined(), err
 	}
 	return box.FromBoundaryAny(raw), nil
+}
+
+// DecodeFactsJSON returns the facts by name. They are nil for the document null.
+func DecodeFactsJSON(content []byte) (map[string]any, error) {
+	raw, err := decodeJSON(content)
+	if err != nil {
+		return nil, err
+	}
+	facts, ok := raw.(map[string]any)
+	if !ok && raw != nil {
+		return nil, errors.New("must be a JSON object with the facts by name")
+	}
+	return facts, nil
+}
+
+// decodeJSON decodes exactly one JSON document. A name that occurs twice in an object
+// is an error: one of its values would be lost without a word, maybe from a deny list,
+// and whoever checked the document before may have looked at the other one. So is text
+// that is not valid Unicode, a lone surrogate such as "\ud800" included: encoding/json
+// replaces it, which can make two different names the same.
+//
+// An error holds only a short piece of the document.
+func decodeJSON(content []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(content))
+	dec.UseNumber()
+	var raw any
+	err := dec.Decode(&raw)
+	if err == nil {
+		if _, end := dec.Token(); !errors.Is(end, io.EOF) {
+			err = errors.New("unexpected content after the top-level value")
+		}
+	}
+	if err == nil {
+		err = jsonv2.Unmarshal(content, new(jsontext.Value))
+	}
+	if err != nil {
+		return nil, errors.New(xerr.Excerpt("invalid JSON: "+err.Error(), 500))
+	}
+	if err := box.CheckJSONNumbers(raw); err != nil {
+		return nil, errors.New(xerr.Excerpt(err.Error(), 500))
+	}
+	return raw, nil
 }

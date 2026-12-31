@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"testing/iotest"
 )
 
 const bodyLimitPath = "/decision/sh/sentrie/example/user_access"
@@ -66,6 +67,17 @@ func (s *APITestSuite) TestBodyLimitTrailingDataOver() {
 	s.assertBodyTooLarge(rec)
 }
 
+// A request whose body breaks off is not evaluated, even if what arrived is complete.
+func (s *APITestSuite) TestBodyThatBreaksOffIsRejected() {
+	broken := io.MultiReader(strings.NewReader(paddedFacts(0)), iotest.ErrReader(io.ErrUnexpectedEOF))
+	req := httptest.NewRequest(http.MethodPost, bodyLimitPath, broken)
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	s.decisionHandler(s.bodyLimitAPI(1000)).ServeHTTP(rec, req)
+	s.Equal(http.StatusBadRequest, rec.Code, rec.Body.String())
+	s.Contains(rec.Body.String(), "Unreadable Request Body")
+}
+
 // TestBodyLimitAtLimitAccepted: a body exactly at the limit is evaluated.
 func (s *APITestSuite) TestBodyLimitAtLimitAccepted() {
 	body := paddedFacts(100)
@@ -79,12 +91,13 @@ func (s *APITestSuite) TestBodyLimitZeroIsUnlimited() {
 	s.Equal(http.StatusOK, rec.Code, rec.Body.String())
 }
 
-// TestBodyLimitTrailingDataWithinLimitIgnored: PROVISIONAL (#115). Data after
-// the first JSON value is still ignored when the whole body fits the limit,
-// as it was before the limit existed.
-func (s *APITestSuite) TestBodyLimitTrailingDataWithinLimitIgnored() {
+// TestBodyLimitTrailingDataWithinLimitRejected: a body holds one JSON value, as a
+// dataset does (#362). White space after it is fine.
+func (s *APITestSuite) TestBodyLimitTrailingDataWithinLimitRejected() {
 	body := paddedFacts(0) + ` trailing garbage`
 	rec := s.postDecision(s.bodyLimitAPI(int64(len(body))+100), bodyLimitPath, body)
+	s.Equal(http.StatusBadRequest, rec.Code, rec.Body.String())
+	rec = s.postDecision(s.bodyLimitAPI(int64(len(body))+100), bodyLimitPath, paddedFacts(0)+" \r\n")
 	s.Equal(http.StatusOK, rec.Code, rec.Body.String())
 }
 
@@ -97,7 +110,7 @@ func (s *APITestSuite) TestBodyLimitOneByteOverDeclared() {
 }
 
 // TestBodyLimitChunkedAtLimitAccepted: a chunked body exactly at the limit
-// passes the reader and the drain.
+// passes the reader.
 func (s *APITestSuite) TestBodyLimitChunkedAtLimitAccepted() {
 	body := paddedFacts(100)
 	req := httptest.NewRequest(http.MethodPost, bodyLimitPath, io.MultiReader(strings.NewReader(body)))

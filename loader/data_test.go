@@ -253,3 +253,25 @@ func (s *LoaderTestSuite) TestDecodeDataJSONErrorsAreShort() {
 		s.NotContains(err.Error(), "\x1b")
 	}
 }
+
+// Facts and data are input of the same kind, so they accept the same documents.
+func (s *LoaderTestSuite) TestFactsAndDataDecodeAlike() {
+	for _, doc := range []string{
+		`{"a": 9007199254740993, "b": [1.5, null, {"c": "\u00e9"}]}`, `{}`, ` {"a": 1} `, `{"__proto__": 1}`,
+		`{"a": 1, "a": 2}`, `{"a": {"b": 1, "\u0062": 2}}`, `{"a": 1} 2`, `{"a": 1e400}`, "{\"a\": \"\xff\"}", `{"a": "\ud800"}`, `{"a": "\ud83d\ude00"}`, `{`, ``,
+	} {
+		data, dataErr := DecodeDataJSON([]byte(doc))
+		facts, factsErr := DecodeFactsJSON([]byte(doc))
+		s.Equal(dataErr, factsErr, doc)
+		if dataErr == nil {
+			s.Equal(data, box.FromBoundaryAny(facts), doc)
+		}
+	}
+	for _, doc := range []string{`[1]`, `"a"`, `7`, `true`} {
+		_, err := DecodeFactsJSON([]byte(doc))
+		s.ErrorContains(err, "must be a JSON object", doc)
+	}
+	facts, err := DecodeFactsJSON([]byte(`null`))
+	s.NoError(err)
+	s.Nil(facts)
+}
