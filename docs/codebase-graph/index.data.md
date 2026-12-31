@@ -21,7 +21,7 @@ Indexes the namespace-level `data` declarations (#339) and resolves the `data <n
 | [[index.index]] | `CALLS` | [[index.data]] | `AddProgram` registers declarations and exports. |
 | [[index.validate]] | `CALLS` | [[index.data]] | `checkData` runs after the import `with` check. |
 | [[index.builtin_kind]] | `CALLS` | [[index.data]] | `LookupData` gives a read the declared type's kind. |
-| [[runtime.data]] | `CALLS` | [[index.data]] | `AllData` at load, `LookupData` per read. |
+| [[runtime.data]] | `CALLS` | [[index.data]] | `LookupData` per read. |
 | [[cmd.pack_describe]] | `CALLS` | [[index.data]] | `AllData` and `DataReads`. |
 
 ## 3. Interface Contracts & Public Surface
@@ -43,5 +43,5 @@ Indexes the namespace-level `data` declarations (#339) and resolves the `data <n
 - **Statefulness:** The declarations are immutable after indexing.
 - **Dependencies Risk:**
   - **The value is not checked against its type here.** That needs the runtime type checker and happens once per executor in [[runtime.data]].
-  - **A declaration without a default is valid.** The deployment supplies its value. The commands that evaluate refuse to start without one ([[cmd]], `checkDataSupplied`).
-  - **`max_age` is parsed here and has no effect yet.** A bundled default never goes stale.
+  - **A declaration without a default is valid.** The deployment supplies its value. `exec` and `bench` refuse to start without one ([[cmd]], `checkDataSupplied`); `serve` starts and reports it as not ready.
+  - **`max_age` is parsed here and applied by [[runtime.data_store]]** to values that come from outside the pack. A bundled default never goes stale.

@@ -134,10 +134,6 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	if err := checkDataSupplied(idx); err != nil {
-		return err
-	}
-
 	// The API hands every request its deadline (the default, or Sentrie-Timeout
 	// within the ceiling), which replaces the executor's own: one deadline per
 	// request.
@@ -146,6 +142,11 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
+	for _, d := range exec.Data().Status() {
+		if !d.Ready {
+			fmt.Fprintf(os.Stderr, "warning: data '%s' is not ready: %s; every rule that reads it fails, and /health/deep reports 503\n", d.Name, d.Problem)
+		}
+	}
 
 	server := api.NewHTTPAPI(exec,
 		api.WithRequestTimeout(evalTimeout),

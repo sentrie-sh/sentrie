@@ -241,7 +241,8 @@ policy p {
 	s.Require().NoError(err)
 	defer func() { _ = exec.Close() }()
 	_, err = exec.ExecRule(s.T().Context(), "data/test", "p", "r", nil)
-	s.Require().ErrorContains(err, "data 'data/test/later' has no value")
+	s.Require().ErrorIs(err, ErrDataNotReady)
+	s.ErrorContains(err, "data 'data/test/later' cannot be read: it has no value yet at ")
 }
 
 // A TypeScript module receives a copy of data: mutating its argument does not

@@ -61,6 +61,9 @@ type deepHealthComponents struct {
 	Executor  executorHealth  `json:"executor"`
 	JSRuntime jsRuntimeHealth `json:"js_runtime"`
 	Pack      packHealth      `json:"pack"`
+	// Data has one entry per data declaration, by its full name. It is empty
+	// for a pack that declares none.
+	Data map[string]dataHealth `json:"data"`
 }
 
 type deepHealthError struct {
@@ -111,6 +114,15 @@ type packHealth struct {
 	Version    string  `json:"version,omitempty"`
 	Accessible *bool   `json:"accessible,omitempty"`
 	Error      *string `json:"error,omitempty"`
+}
+
+// dataHealth is unhealthy until the declaration has a value, and again once
+// that value is older than its max_age: decisions that read it fail then.
+type dataHealth struct {
+	Status  string  `json:"status"`
+	Bind    string  `json:"bind,omitempty"`
+	Version string  `json:"version,omitempty"`
+	Error   *string `json:"error,omitempty"`
 }
 
 func nowRFC3339() string {
@@ -191,6 +203,18 @@ func (api *HTTPAPI) deepHealth(ctx context.Context) deepHealthResponse {
 	resp.Components.Pack = packHealthOf(idx, fail)
 
 	resp.Status = statusHealthy
+	resp.Components.Data = map[string]dataHealth{}
+	if api.executor != nil {
+		for _, d := range api.executor.Data().Status() {
+			h := dataHealth{Status: statusHealthy, Bind: d.Bind, Version: d.Version}
+			if !d.Ready {
+				h.Status, h.Error = statusUnhealthy, &d.Problem
+				resp.Status = statusUnhealthy
+				fail("data", "data '"+d.Name+"' is not ready: "+d.Problem)
+			}
+			resp.Components.Data[d.Name] = h
+		}
+	}
 	for _, status := range []string{
 		resp.Components.Index.Status,
 		resp.Components.Executor.Status,

@@ -75,18 +75,35 @@ func evalCall(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *
 			// answer would outlive the execution whose clock produced it.
 			hashKey += fmt.Sprintf("@%d", ec.CreatedAt().UnixNano())
 		}
+		if callsDerive(ec, p, t) {
+			// Of the callees `!` accepts, only a derive can read data. The key
+			// changes with the data, and the cached answer keeps what it read
+			// so that the trace of a later decision still lists it.
+			pin := exec.data.pinned(ctx)
+			if !pin.allReady(exec.index.AllData()) {
+				return target(ctx, args...)
+			}
+			hashKey += fmt.Sprintf("#%d", pin.seq)
+		}
 		loader := func(ctx context.Context, key string) (any, error) {
-			return target(ctx, args...)
+			ctx, reads := withDataReads(ctx)
+			v, err := target(ctx, args...)
+			if err != nil {
+				return nil, &memoizedFailure{err: err, read: reads.list()}
+			}
+			return memoizedCall{value: v, read: reads.list()}, nil
 		}
 		out, _, err := exec.callMemoizePerch.Get(ctx, hashKey, ttl, loader)
+		if failure := (*memoizedFailure)(nil); errors.As(err, &failure) {
+			recordDataReads(ctx, failure.read...)
+			return box.Undefined(), failure.err
+		}
 		if err != nil {
 			return box.Undefined(), err
 		}
-		v, ok := out.(box.Value)
-		if ok {
-			return v, nil
-		}
-		return box.FromAny(out), nil
+		answer := out.(memoizedCall)
+		recordDataReads(ctx, answer.read...)
+		return answer.value, nil
 	}
 
 	// call the target
@@ -102,6 +119,30 @@ func evalCall(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *
 		return box.Undefined(), n.SetErr(err), err
 	}
 	return out, n.SetResult(out), nil
+}
+
+// memoizedCall is an entry of the call memo cache.
+type memoizedCall struct {
+	value box.Value
+	read  []*index.Data
+}
+
+// memoizedFailure carries what a failed call read to every decision that waited
+// for it, since the cache shares one call between them.
+type memoizedFailure struct {
+	err  error
+	read []*index.Data
+}
+
+func (f *memoizedFailure) Error() string { return f.err.Error() }
+
+func (f *memoizedFailure) Unwrap() error { return f.err }
+
+func callsDerive(ec *ExecutionContext, p *index.Policy, t *ast.CallExpression) bool {
+	if id, ok := t.Callee.(*ast.Identifier); ok {
+		return lookupDeriveByIdentifier(ec, p, id.Value) != nil
+	}
+	return ast.SlashCalleeFQNS(t.Callee) != ""
 }
 
 // clockDependentBuiltins and clockDependentModuleCalls name the callees whose

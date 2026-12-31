@@ -77,7 +77,7 @@ func newExecutorAndPolicyWithFact(fact *ast.FactStatement) (*executorImpl, *inde
 	p.RuleExports["allow"] = &index.ExportedRule{RuleName: "allow"}
 	ns.Policies["pol"] = p
 
-	return &executorImpl{index: idx}, p
+	return &executorImpl{index: idx, data: &DataStore{}}, p
 }
 
 func (s *RuntimeTestSuite) TestExecRuleFactNullBranchesWrapInvalidInvocation() {
@@ -188,7 +188,7 @@ func (s *RuntimeTestSuite) TestExecRuleInternalRuleLookupFailureBranch() {
 	ns.Policies = map[string]*index.Policy{p.Name: p}
 	idx.Namespaces[ns.FQN.String()] = ns
 
-	exec := &executorImpl{index: idx}
+	exec := &executorImpl{index: idx, data: &DataStore{}}
 	ec := NewExecutionContext(p, exec)
 	_, _, _, err := exec.execRule(s.T().Context(), ec, ns.FQN.String(), p.Name, "missing")
 	s.Require().Error(err)
@@ -305,7 +305,7 @@ func newPanickingPolicyExecutor() (*executorImpl, *index.Policy) {
 	}
 	ns.Policies[p.Name] = p
 
-	return &executorImpl{index: idx}, p
+	return &executorImpl{index: idx, data: &DataStore{}}, p
 }
 
 func (s *RuntimeTestSuite) TestExecPolicyRecoversPanicFromExecRule() {
@@ -333,6 +333,7 @@ func testExecutorForModuleBinding() *executorImpl {
 		index:            idx,
 		jsRegistry:       js.NewRegistry("."),
 		callMemoizePerch: perch.New[any](16),
+		data:             &DataStore{},
 		modules:          map[string]*moduleLoad{},
 	}
 	exec.jsRegistry.RegisterGoBuiltin("hash", js.BuiltinHashGo)

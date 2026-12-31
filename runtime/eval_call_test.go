@@ -312,6 +312,7 @@ func (s *RuntimeTestSuite) TestEvalCallMemoizedBypassesCacheForUnhashableArgumen
 	p := newEvalTestPolicy()
 	exec := &executorImpl{
 		callMemoizePerch: perch.New[any](16),
+		data:             &DataStore{},
 	}
 
 	const builtinName = "test_unhashable_memo_builtin"

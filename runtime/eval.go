@@ -117,7 +117,7 @@ func eval(ctx context.Context, ec *ExecutionContext, exec *executorImpl, p *inde
 		return evalIdent(ctx, ec, exec, p, t)
 
 	case *ast.DataExpression:
-		return evalData(ctx, ec, exec, p, t)
+		return evalData(ctx, ec, exec, t)
 
 	case *ast.PipelineHoleExpression:
 		err := fmt.Errorf("pipeline placeholder '#' must be used inside a pipeline call target")

@@ -64,13 +64,13 @@ func (e RuleErrors) Unwrap() []error {
 
 // ErrorStatus maps an evaluation error to the HTTP status serve reports for
 // it: 400 for an invalid invocation (a missing or ill-typed fact), 503 when the
-// evaluation deadline passed, and 500 for anything else.
+// evaluation deadline passed or data it reads is not ready, and 500 for anything else.
 func ErrorStatus(err error) int {
 	var invErr xerr.InvalidInvocationError
 	switch {
 	case stdErr.As(err, &invErr):
 		return http.StatusBadRequest
-	case stdErr.Is(err, context.DeadlineExceeded):
+	case stdErr.Is(err, context.DeadlineExceeded), stdErr.Is(err, ErrDataNotReady):
 		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError

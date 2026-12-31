@@ -4,12 +4,11 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // writeDataPackDir writes a pack with the given files (relative path to content).
@@ -209,27 +208,21 @@ policy pol {
 	s.Equal(true, s.execDecision(dir, "com/ex/pol/ok", "{}"))
 }
 
-// Nothing but a default can supply a value yet, so the commands that evaluate
-// refuse a pack with a declaration that has none, read or not. validate and
-// pack describe evaluate nothing and accept it.
+// Nothing but a default can supply a value yet, so exec and bench refuse a
+// pack with a declaration that has none, read or not. validate and pack
+// describe evaluate nothing and accept it.
 func (s *CmdTestSuite) TestCommandsRequireADefaultForEveryDeclaration() {
 	dir := s.writeDataPackDir(map[string]string{
 		"roles.json":     cmdRolesJSON,
 		"policy.sentrie": cmdRolesPolicy,
 		"later.sentrie":  "namespace com/later\ndata feed\ndata other: number\n",
 	})
-	// serve would block if it started; the deadline ends it, and the test fails.
-	ctx, cancel := context.WithTimeout(s.T().Context(), 30*time.Second)
-	defer cancel()
 	for name, run := range map[string]func() error{
 		"exec": func() error {
-			return runExecDevCLI(ctx, []string{"com/ex/pol/ok", "--pack-location", dir})
+			return runExecDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir})
 		},
 		"bench": func() error {
-			return runBenchDevCLI(ctx, []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
-		},
-		"serve": func() error {
-			return runServeCLI(ctx, []string{"--pack-location", dir, "--dev-capabilities", "--http-port", "0"})
+			return runBenchDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
 		},
 	} {
 		var err error
@@ -261,4 +254,36 @@ func (s *CmdTestSuite) TestPackDescribeListsAPipedDataReadOnce() {
 	s.Require().NoError(json.Unmarshal([]byte(s.describe(dir, "--format", "json")), &doc))
 	s.Require().Len(doc.Data, 1)
 	s.Len(doc.Data[0].ReadBy, 1)
+}
+
+// serve starts without the value, says so, and reports itself live but not
+// ready. A rule that reads the missing data answers 503.
+func (s *CmdTestSuite) TestServeStartsWithoutAValueAndReportsNotReady() {
+	dir := s.writeDataPackDir(map[string]string{
+		"roles.json": cmdRolesJSON,
+		"policy.sentrie": "namespace com/ex\ndata roles default \"roles.json\"\ndata feed\n" +
+			"policy pol {\n  rule ok = 1 not in data feed\n  export decision of ok\n}\n",
+	})
+	sp := s.startServePack(dir, "--dev-capabilities")
+
+	resp, _ := s.getFromServe(sp, "/health")
+	s.Equal(http.StatusOK, resp.StatusCode)
+	resp, body := s.getFromServe(sp, "/health/deep")
+	s.Require().Equal(http.StatusServiceUnavailable, resp.StatusCode, string(body))
+	var deep struct {
+		Components struct {
+			Data map[string]map[string]any `json:"data"`
+		} `json:"components"`
+	}
+	s.Require().NoError(json.Unmarshal(body, &deep), string(body))
+	s.Equal("unhealthy", deep.Components.Data["com/ex/feed"]["status"])
+	s.Equal("healthy", deep.Components.Data["com/ex/roles"]["status"])
+
+	resp, err := http.Post("http://"+sp.addr+"/decision/com/ex/pol/ok", "application/json", strings.NewReader(`{"facts": {}}`))
+	s.Require().NoError(err)
+	s.Require().NoError(resp.Body.Close())
+	s.Equal(http.StatusServiceUnavailable, resp.StatusCode)
+
+	s.Contains(sp.logs.String(), "warning: data 'com/ex/feed' is not ready: it has no value yet")
+	s.NotContains(sp.logs.String(), "warning: data 'com/ex/roles'")
 }

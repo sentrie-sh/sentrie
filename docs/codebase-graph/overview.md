@@ -260,6 +260,7 @@ graph TD
 - [[runtime.modules]] - JavaScript module binding and per-call VMs
 - [[index.data]] - data declarations, exports and the reads that name them
 - [[runtime.data]] - data values and the `data <name>` expression
+- [[runtime.data_store]] - versioned data, pinning, staleness and readiness
 
 ### Function / Endpoint
 
