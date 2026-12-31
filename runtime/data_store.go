@@ -17,6 +17,7 @@ import (
 	"github.com/sentrie-sh/sentrie/ast"
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/index"
+	"github.com/sentrie-sh/sentrie/xerr"
 )
 
 // ErrDataNotReady is the error of a rule that reads data with no value, or with
@@ -198,7 +199,8 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 		}
 		value, err := s.exec.checkDataValue(ctx, decl, d.Values[name])
 		if err != nil {
-			errs = append(errs, fmt.Errorf("value of data '%s' from bind '%s' does not match its declared type: %s", name, d.Bind, shorten(err.Error())))
+			// A type error quotes the value.
+			errs = append(errs, fmt.Errorf("value of data '%s' from bind '%s' does not match its declared type: %s", name, d.Bind, xerr.Excerpt(err.Error(), 500)))
 			continue
 		}
 		accepted[decl] = newDataVersion(decl, d, value)
@@ -210,16 +212,6 @@ func (s *DataStore) Deliver(ctx context.Context, d DataDelivery) error {
 		s.publish(accepted, true)
 	}
 	return errors.Join(errs...)
-}
-
-// shorten cuts the text of a type error, which quotes the value and so could be
-// as long as the dataset.
-func shorten(text string) string {
-	const limit = 500
-	if len(text) <= limit {
-		return text
-	}
-	return strings.ToValidUTF8(text[:limit], "") + "... (cut)"
 }
 
 func newDataVersion(decl *index.Data, d DataDelivery, value box.Value) *dataVersion {

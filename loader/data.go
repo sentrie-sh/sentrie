@@ -20,6 +20,7 @@ import (
 	"github.com/sentrie-sh/sentrie/ast"
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/pack"
+	"github.com/sentrie-sh/sentrie/xerr"
 )
 
 // MaxDataFileSize bounds each default file of a data declaration, and each
@@ -121,7 +122,17 @@ func readDataFile(root *os.Root, file string) ([]byte, error) {
 // Unlike the fact decoder, trailing content after the document is an error: a
 // data file holds exactly one value. So is a name that occurs twice in an object:
 // one of its values would be lost without a word, maybe from a deny list.
+//
+// An error holds only a short piece of the document.
 func DecodeDataJSON(content []byte) (box.Value, error) {
+	v, err := decodeDataJSON(content)
+	if err != nil {
+		return box.Undefined(), errors.New(xerr.Excerpt(err.Error(), 500))
+	}
+	return v, nil
+}
+
+func decodeDataJSON(content []byte) (box.Value, error) {
 	dec := json.NewDecoder(bytes.NewReader(content))
 	dec.UseNumber()
 	var raw any

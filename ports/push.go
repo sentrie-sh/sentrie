@@ -62,9 +62,9 @@ func NewReceiver(rf *runfile.Runfile, getenv func(string) string, store *runtime
 		if p.Adapter != runfile.AdapterPush {
 			continue
 		}
-		token, err := bearerToken(b.Port, p, getenv)
+		token, err := credential(p.Auth.Bearer, getenv)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("[port.%s]: %w", b.Port, err)
 		}
 		if strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
 			return nil, fmt.Errorf("[port.%s]: auth: the token in %s has a space, line break or other character that no request can carry", b.Port, p.Auth.Bearer.Env)

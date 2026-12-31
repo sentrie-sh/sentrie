@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: © 2026 Binaek Sarkar <binaek89@gmail.com>
+// SPDX-License-Identifier: Apache-2.0
+
+package xerr
+
+import (
+	"strings"
+	"unicode"
+)
+
+// Excerpt makes text from outside, such as a dataset or the answer of a server,
+// fit to be part of an error. It cuts what is over limit bytes and puts a space in
+// place of whatever cannot be printed, which could change the terminal or fake
+// lines in it.
+func Excerpt(text string, limit int) string {
+	if len(text) > limit {
+		text = strings.ToValidUTF8(text[:limit], "") + "... (cut)"
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, text)
+}

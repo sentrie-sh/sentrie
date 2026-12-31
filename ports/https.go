@@ -36,12 +36,28 @@ type dataset struct {
 }
 
 func newHTTPSource(url, token string, timeout time.Duration, names []string) *httpSource {
+	return &httpSource{url: url, token: token, timeout: timeout, names: names, client: newTransport()}
+}
+
+// newTransport returns what the sources send requests with. Unlike http.Client, a
+// transport follows no redirect, which could send the credentials, or the trust in
+// the source, to another host. Its errors do not hold the address either, whose
+// query may be a key.
+func newTransport() http.RoundTripper {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxResponseHeaderBytes = 64 << 10
-	// Unlike http.Client, a transport follows no redirect, which could send the
-	// token, or the trust in the source, to another host. Its errors do not hold
-	// the address either, whose query may be a key.
-	return &httpSource{url: url, token: token, timeout: timeout, names: names, client: transport}
+	return transport
+}
+
+// checkStatus fails for every status but 200.
+func checkStatus(code int) error {
+	switch {
+	case code == http.StatusOK:
+		return nil
+	case code >= 300 && code < 400 && code != http.StatusNotModified:
+		return fmt.Errorf("the source answered %d, and redirects are not followed", code)
+	}
+	return fmt.Errorf("the source answered %d", code)
 }
 
 func (s *httpSource) taken(all bool) {
@@ -113,13 +129,11 @@ func (s *httpSource) get(ctx context.Context) (body []byte, etag string, err err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	switch {
-	case resp.StatusCode == http.StatusNotModified && s.kept.etag != "":
+	if resp.StatusCode == http.StatusNotModified && s.kept.etag != "" {
 		return nil, "", nil
-	case resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != http.StatusNotModified:
-		return nil, "", fmt.Errorf("the source answered %d, and redirects are not followed", resp.StatusCode)
-	case resp.StatusCode != http.StatusOK:
-		return nil, "", fmt.Errorf("the source answered %d", resp.StatusCode)
+	}
+	if err := checkStatus(resp.StatusCode); err != nil {
+		return nil, "", err
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, loader.MaxDataFileSize+1))
 	if err != nil {

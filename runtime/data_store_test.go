@@ -968,6 +968,9 @@ func (s *RuntimeTestSuite) TestDataDeliverShortensATypeError() {
 	s.NotContains(send(strings.Repeat("v", 500-around)), "(cut)")
 	s.Contains(send(strings.Repeat("v", 501-around)), "(cut)")
 
+	// Whoever writes the data must not be able to change the operator's terminal.
+	s.Contains(send("a\x1b[2J\nError: \u202eb"), "a [2J Error:  b")
+
 	for _, pad := range []string{"", "a", "ab", "abc"} { // the cut falls inside a rune
 		long := send(pad + strings.Repeat("\U0001F600", 4<<10))
 		s.True(utf8.ValidString(long))
