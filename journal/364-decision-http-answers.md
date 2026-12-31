@@ -14,3 +14,10 @@
 - `Allow` is `POST, OPTIONS`, because the endpoint answers `OPTIONS` now. The mux sent `POST` alone.
 - The rule is looked up right after the path is resolved, next to the 404 for an unknown policy and before the body is read. The message is that of a rule that does not exist, for an unexported one too.
 - `GET /decision`, without a trailing slash, is redirected to `/decision/` now, as a `POST` always was.
+
+### 16:35 - Tests and a check in a browser
+- The tests go through `routes()`. Against `main`'s `http.go` and `handle_decision.go` the three for the wrong answers fail. With the 404 moved into `ErrorStatus`, the import test fails.
+- `make test`, `make lint`, `make docs-graph` and the race run for `api`, `index` and `cmd` pass.
+- In a browser, a page on another port can send JSON with `Sentrie-Timeout` to the new build and read the answer. Against `main` the same `fetch` fails.
+- Problem documents never contain the `timestamp` that the documentation promises: `ProblemDetails.MarshalJSON` has a pointer receiver and `writeErrorResponse` encodes a value. Left out, because it changes every error answer. It gets its own issue.
+- _Model: claude-opus-5-6, subagents: 1x sonnet (~106k tokens)_
