@@ -4,6 +4,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,6 +42,44 @@ func (s *APITestSuite) TestDecisionRejectsOutOfRangeNumberFacts() {
 		rec := s.postDecision(api, "/decision/ints/test/p/echo", body)
 		s.Equal(http.StatusBadRequest, rec.Code, body)
 		s.Contains(rec.Body.String(), "Invalid JSON", body)
+	}
+}
+
+// Something in front of Sentrie may read a request differently, and check a value that
+// the policy never sees. So a request that can be read in two ways is refused (#362).
+func (s *APITestSuite) TestDecisionRejectsAmbiguousRequests() {
+	api := s.numbersPackAPI()
+	for body, want := range map[string]string{
+		`{"facts": {"id": 1, "other": 1, "id": 2}}`:                         `duplicate object member name`,
+		`{"facts": {"id": 1, "other": 1, "\u0069d": 2}}`:                    `duplicate object member name`,
+		`{"facts": {"id": 1, "other": 1, "x": [{"a": 1, "a": 2}]}}`:         `duplicate object member name`,
+		`{"facts": {"id": 1, "other": 1}, "facts": {"id": 2, "other": 1}}`:  `duplicate object member name`,
+		`{"facts": {"id": 1, "other": 1}, "FACTS": {"id": 2}}`:              `occurs twice, in different cases`,
+		`{"facts": {"id": 1, "other": 1}, "fact\u017f": {"id": 2}}`:         `occurs twice, in different cases`,
+		`{"facts": {"id": 1, "other": 1}} {"facts": {"id": 2, "other": 1}}`: `after top-level value`,
+		"{\"facts\": {\"id\": 1, \"other\": 1, \"x\": \"a\xff\"}}":          `UTF-8`,
+		`{"facts": [1]}`: `facts: must be a JSON object`,
+		`[]`:             `invalid JSON`,
+		``:               `invalid JSON`,
+	} {
+		rec := s.postDecision(api, "/decision/ints/test/p/echo", body)
+		s.Equal(http.StatusBadRequest, rec.Code, body)
+		var problem struct{ Title, Detail string }
+		s.Require().NoError(json.Unmarshal(rec.Body.Bytes(), &problem), rec.Body.String())
+		s.Equal("Invalid JSON", problem.Title, body)
+		s.Contains(problem.Detail, want, body)
+	}
+	for _, body := range []string{
+		`{"Facts": {"id": 1, "other": 1}}`, // any case, as before
+		`{"facts": {"id": 1, "ID": 2, "other": 1}, "comment": "ignored"}`,
+	} {
+		rec := s.postDecision(api, "/decision/ints/test/p/echo", body)
+		s.Equal(http.StatusOK, rec.Code, rec.Body.String())
+		s.Contains(rec.Body.String(), `"value":1`)
+	}
+	for _, body := range []string{`{}`, `{"facts": null}`, `null`} { // no facts at all
+		rec := s.postDecision(api, "/decision/ints/test/p/echo", body)
+		s.Contains(rec.Body.String(), "required fact", body)
 	}
 }
 
