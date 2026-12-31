@@ -25,3 +25,7 @@
 
 ### 16:50 - Characters that only look dangerous
 - `unicode.IsPrint` refuses the no-break and the CJK space and the two joiners that Persian and emoji use. A diff with one of them no longer applied. `xerr.IsHarmless` accepts them, for all output.
+
+### 17:10 - An issue of its own
+- The user asked for an issue: #361. Both attacks work on `main` too, so they are older than #339. The PR now closes #361 instead of updating #339. The branch keeps its name.
+- Open in the issue: whether a request with the same key twice in its facts should fail.
