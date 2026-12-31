@@ -143,20 +143,20 @@ differ:
 The `path` of a bind is that of a JSON file, from the top of the repository, without a
 leading `/`.
 
-- `exec`, `bench` and `serve` run the `git` command, version 2.31 or newer, and do not
-  start without it if they have a bind to load from a git port.
+- Sentrie reads the repository itself. It needs no `git` on the machine and uses no git
+  configuration, saved credentials or `.netrc`.
 - Each load asks the source for the commit of `ref`. If that has changed, it downloads the
-  commit and the file, without history or the other files, into a temporary directory that
-  it then removes. A source that cannot leave out the other files sends all of them, and
-  only `timeout` limits how much disk that takes.
+  commit and the file, without history or the other files. The file is checked against the
+  commit's id, so it cannot be anything but what that commit holds.
+- A load keeps everything in memory, at most 64 MiB besides the file. That is enough for the
+  directories of a repository with hundreds of thousands of files. From a source that cannot
+  leave out the other files, everything in the commit must fit in it.
 - The version in traces and `/health/deep` is the commit.
 - Every bind loads on its own, so two files of one repository can come from different
   commits for a moment. Put values that must change together into one file.
-- `git` uses no git configuration, credential helper or `.netrc` of the machine. For
-  `https://` addresses it does use the usual proxy variables, such as `HTTPS_PROXY`.
-  `GIT_SSL_CAINFO` can name a file with the certificates to trust.
-- SSH addresses, submodules, symbolic links, files in Git LFS and repositories in SHA-256
-  format are not supported.
+- The source must speak version 2 of the git protocol over HTTPS, as GitHub and GitLab do.
+  Redirects are not followed, so write the address in full: GitLab needs the `.git` at its
+  end. SSH addresses, submodules, symbolic links and files in Git LFS are not supported.
 
 ### Pushed data
 

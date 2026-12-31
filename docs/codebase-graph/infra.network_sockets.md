@@ -18,7 +18,7 @@ Modelled as its own node because listener lifecycle is where several independent
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | [[api.http]] | `MUTATES` | `infra.network_sockets` | Binds and closes TCP listeners. |
-| [[ports]] | `READS_FROM` | `infra.network_sockets` | GET requests to the sources a runfile names, and the traffic of the git command it runs. The only outgoing traffic. |
+| [[ports]] | `READS_FROM` | `infra.network_sockets` | HTTP requests to the sources a runfile names. The only outgoing traffic. |
 
 ## 3. Interface Contracts & Public Surface
 

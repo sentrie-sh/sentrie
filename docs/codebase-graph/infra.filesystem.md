@@ -24,7 +24,7 @@ Two subsystems touch it, with different guarantees. [[loader]] walks a pack dire
 
 - **Signature:** Pack discovery (via [[loader]])
   - **Behavior:** Locates a `pack.toml` manifest, then recursively walks the containing directory collecting files whose extension matches `PolicyFileExtension`. Both suffixes come from [[constants]].
-  - **Side Effects:** Read-only. Sentrie writes to the filesystem only in `sentrie init` and for the temporary repositories of [[ports]].
+  - **Side Effects:** Read-only. Sentrie never writes to the filesystem outside of `sentrie init`.
   - **Exceptions:** Missing manifest, unreadable file, and malformed TOML all surface as load errors before any evaluation begins.
 
 - **Signature:** Module resolution (via [[runtime.js.registry]])

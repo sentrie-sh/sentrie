@@ -18,7 +18,7 @@ As configuration, [[main]] reads two keys defined in [[constants]] to bootstrap 
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | [[main]] | `MUTATES` | `infra.os_environment` | Sets `EnvLogLevel` to `DEBUG` when debug mode is detected. |
-| [[ports]] | `READS_FROM` | `infra.os_environment` | The token variables that ports name, and those in `gitEnv` and `gitProxyEnv` for the git command, once, through the `getenv` that [[cmd]] passes. |
+| [[ports]] | `READS_FROM` | `infra.os_environment` | The token variables that ports name, once, through the `getenv` that [[cmd]] passes. |
 | [[runtime.js.stdlib]] | `READS_FROM` | `infra.os_environment` | `os.Environ()` supplies the candidate variables. |
 
 ## 3. Interface Contracts & Public Surface

@@ -31,3 +31,30 @@
 - The tests run a real `git http-backend` behind `net/http/cgi`, with a front that can refuse, redirect, trickle or hang. They need `git`, which CI has.
 - About 90 mutations. The survivors are settings that only matter on a machine set up differently (`GIT_CONFIG_NOSYSTEM`, `gc.auto`) or on Windows (`lowSpeedTime`, `WaitDelay`).
 - A SHA-256 repository does not load: the temporary one is always SHA-1. Documented instead of supported.
+
+### 15:05 - A git client of our own instead of the git command
+- The user turned down the dependency on an installed `git`: a security product must not rely on what a machine happens to have. This replaces the decision of 13:46.
+- Looked at go-git v5.19.5 (v6 is a beta). Its transport alone links in about nine modules, and it has 14 published advisories, nine of them from 2026. Several let a hostile server crash or exhaust the client. It covers far more than is needed here, such as worktrees, indexes and SSH.
+- `ports/git_client.go` uses the standard library only. It speaks version 2 of the protocol over HTTP: ask for the refs, fetch a commit with its directories, fetch one file. Version 2 lets the source filter refs and accept any object id, so version 0 is not supported.
+- What makes a small client safe here: every object is stored under the hash of its content, so a wrong answer can only fail. Every announced size is charged to a budget before memory is reserved.
+- `killTree`, the temporary directories, `Loader.Wait` and the list of environment variables are gone with the command. So are the problems on Windows, and SHA-256 repositories now load.
+- A load of a new commit from GitHub takes 1 to 3s, against about 3s with the command. The default timeout stays at 30s.
+
+### 15:25 - Review of the git client
+- A pack of 3 MB with many tiny objects raised memory to about 1 GB, past the budget of 64 MiB. Each object now counts 512 bytes besides its content, and one zlib reader serves the whole pack.
+- A source could repeat a ref without end and fill the list. A ref that comes twice is now an error.
+- Error texts of a source went to the terminal as they came, with control characters. `shorten` replaces what cannot be printed.
+- Directories with the mode `040000`, which old tools wrote, now load, as they do with git.
+- git looks for signs of a forged SHA-1 collision and this client does not. Left so: only someone who can write to the repository could use one, and they can change the file anyway.
+- GitLab answers an address without `.git` with a redirect, which is not followed. Documented.
+
+### 15:45 - Second review of the git client
+- The tree id in a commit was used in an error before anything checked that it is an id. It is refused as malformed now, like the id of a ref.
+- Type errors quoted strings of the data as they were, on every adapter, so a dataset could change the terminal of `exec`. `shorten` in `runtime/data_store.go` takes out what cannot be printed. Its own commit, since it is older than this branch.
+
+### 16:00 - One function for foreign text in errors
+- JSON errors could hold a 10 MB number or name, on every adapter. That made the third place that cuts and cleans text, so it is one function now, `xerr.Excerpt`, for `DecodeDataJSON`, type errors and the texts of a git source.
+
+### 16:20 - Checkpoint
+- git itself keeps each ref once: a loose and a packed one of the same name come out as one line. Only a damaged `packed-refs` lists one twice, with commits that can differ, and `git fsck` reports it. So the error for a repeated ref stays.
+- The user asked for checkpoints, so this is pushed unfinished. The tests of the changed packages pass. Still open: the rest of the git tests, a look at every way to inject text (terminal output, `__proto__` in JavaScript modules), lint and the race detector.

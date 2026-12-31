@@ -96,9 +96,8 @@ type feed struct {
 
 // Loader loads the binds of one runfile that are not pushed.
 type Loader struct {
-	feeds   []*feed
-	pushed  []string // the binds that are
-	started sync.WaitGroup
+	feeds  []*feed
+	pushed []string // the binds that are
 }
 
 // New prepares the binds of rf. For those on a push port, see NewReceiver. It
@@ -183,14 +182,10 @@ func (l *Loader) Start(ctx context.Context, store *runtime.DataStore) {
 	var running sync.WaitGroup
 	for _, f := range l.feeds {
 		running.Add(1)
-		l.started.Go(func() { f.run(ctx, store, sync.OnceFunc(running.Done)) })
+		go f.run(ctx, store, sync.OnceFunc(running.Done))
 	}
 	running.Wait()
 }
-
-// Wait returns when the loads that Start began have ended and cleaned up, which
-// they do soon after its ctx ends.
-func (l *Loader) Wait() { l.started.Wait() }
 
 func (f *feed) run(ctx context.Context, store *runtime.DataStore, started func()) {
 	log := slog.With("bind", f.bind, "port", f.port)
