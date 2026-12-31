@@ -1,0 +1,10 @@
+# 339-8-injection
+
+## Binaek Sarkar (binaek89@gmail.com)
+
+### 2026-12-31 15:15 - Keep outside text from changing output and modules
+- The user asked to tackle injection attacks after the review of the git client. Eighth branch of the stack, cut from `339-7-git-port` (#359), because it uses `xerr.Excerpt` from there.
+- Tried hostile facts against the built binary. Two things work for an attacker who controls a string or an object in the facts or in a dataset:
+  - `exec` prints values and error details as they are. A name with a line break and `\x1b[2J` clears the screen and prints a line that looks like the result of another rule.
+  - An object with the key `__proto__` reaches JavaScript modules. A module that copies it with `Object.assign` or a deep merge gets an object that inherits what the attacker put there, such as `admin: true`. It ends with the call, since every call has a fresh VM.
+- Plan: print only text that cannot change the terminal, and take the two ways to an object's prototype out of the VMs.
