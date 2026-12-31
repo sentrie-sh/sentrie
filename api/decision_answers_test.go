@@ -85,7 +85,11 @@ func (s *APITestSuite) TestDecisionUnexportedRuleLooksMissing() {
 		return rec.Code, rec.Header(), got
 	}
 
-	for name, body := range map[string]string{"valid body": `{"facts": {}}`, "invalid JSON": "not json"} {
+	for name, body := range map[string]string{
+		"valid body":     `{"facts": {}}`,
+		"invalid JSON":   "not json",
+		"over the limit": strings.Repeat(" ", int(DefaultMaxBodyBytes)+1),
+	} {
 		code, header, problem := answer("absent", body)
 		s.Equal(http.StatusNotFound, code, name)
 		s.Equal("Invalid Path", problem["title"], name)
