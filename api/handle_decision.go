@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/sentrie-sh/sentrie/box"
+	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/runtime"
+	"github.com/sentrie-sh/sentrie/xerr"
 )
 
 // DecisionRequest represents the request body for rule execution
@@ -25,7 +27,8 @@ type DecisionResponse struct {
 	Error     string                    `json:"error,omitempty"`
 }
 
-// handleDecision handles POST /decision/{namespace...} requests
+// handleDecision handles /decision/{target...}: decisions for POST, the CORS
+// preflight for OPTIONS, and a 405 for any other method.
 func (api *HTTPAPI) handleDecision(w http.ResponseWriter, r *http.Request) {
 	// r.Context() adds request-scoped cancellation when the client goes away.
 	// The evaluation deadline is the executor's, set per request below, so
@@ -38,14 +41,6 @@ func (api *HTTPAPI) handleDecision(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+TimeoutHeader)
 	w.Header().Set("Access-Control-Expose-Headers", TimeoutAppliedHeader)
 
-	path := r.PathValue("target")
-	if path == "" {
-		api.writeErrorResponse(w, r, http.StatusBadRequest, "Invalid Path", "The path parameter is required but was not provided")
-		return
-	}
-
-	api.logger.InfoContext(ctx, "handleDecision", "path", path)
-
 	// Handle preflight OPTIONS requests
 	if r.Method == "OPTIONS" {
 		w.WriteHeader(http.StatusOK)
@@ -54,9 +49,18 @@ func (api *HTTPAPI) handleDecision(w http.ResponseWriter, r *http.Request) {
 
 	// Only allow POST requests
 	if r.Method != "POST" {
+		w.Header().Set("Allow", "POST, OPTIONS")
 		api.writeErrorResponse(w, r, http.StatusMethodNotAllowed, "Method Not Allowed", "Only POST requests are supported for this endpoint")
 		return
 	}
+
+	path := r.PathValue("target")
+	if path == "" {
+		api.writeErrorResponse(w, r, http.StatusBadRequest, "Invalid Path", "The path parameter is required but was not provided")
+		return
+	}
+
+	api.logger.InfoContext(ctx, "handleDecision", "path", path)
 
 	// Sentrie-Timeout chooses the deadline (#243); a bad value is the
 	// caller's error, never a silent fallback to the default.
@@ -75,6 +79,17 @@ func (api *HTTPAPI) handleDecision(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		api.writeErrorResponse(w, r, http.StatusNotFound, "Invalid Path", err.Error())
 		return
+	}
+	// Checked here and not from ExecRule's error: a rule that imports an
+	// unexported rule fails with the same error, and that is a 500. A rule that
+	// is not exported gets the answer of one that does not exist (#364).
+	if rule != "" {
+		p, err := api.executor.Index().ResolvePolicy(namespace, policy)
+		if err != nil || p.VerifyRuleExported(rule) != nil {
+			notFound := xerr.ErrRuleNotFound(index.RuleFQN(namespace, policy, rule))
+			api.writeErrorResponse(w, r, http.StatusNotFound, "Invalid Path", notFound.Error())
+			return
+		}
 	}
 
 	// Parse query parameters for runconfig

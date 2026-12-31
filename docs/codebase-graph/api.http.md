@@ -17,7 +17,7 @@ Owns the HTTP surface: route registration, multi-address listener setup, server 
 | :--- | :--- | :--- | :--- |
 | `api.http` | `CALLS` | [[api.net]] | `resolveBindings` turns the port and listen names into concrete addresses. |
 | `api.http` | `CALLS` | [[api.middleware]] | Wraps the decision handler with request-ID assignment. |
-| `api.http` | `CALLS` | [[api.handle_decision]] | The registered POST handler. |
+| `api.http` | `CALLS` | [[api.handle_decision]] | Registered for every method; it answers the preflight and a wrong method itself. |
 | `api.http` | `CALLS` | [[api.health]] | Registers the `/health` and `/health/deep` handlers. |
 | `api.http` | `DEPENDS_ON` | [[api.problem_details]] | `writeErrorResponse` builds a `ProblemDetails`. |
 | `api.http` | `MUTATES` | [[infra.network_sockets]] | Binds and closes TCP listeners. |
@@ -36,7 +36,7 @@ Owns the HTTP surface: route registration, multi-address listener setup, server 
   - **Exceptions:** None.
 
 - **Signature:** `Setup(ctx context.Context, port int, listen []string) -> error`
-  - **Behavior:** Builds the handler with `routes()`, which registers `POST /decision/{target...}` (Go 1.22+ pattern routing with a wildcard tail) `GET /health` and `GET /health/deep` ([[api.health]]) behind the body limit, resolves bindings, and opens a listener per address with a 30-second read timeout and a write timeout of `max(30s, ceiling + 5s)` (saturating), where the ceiling is `maxRequestTimeout` or else `requestTimeout`, so a request that asks for the longest allowed deadline can still be answered. With no ceiling and no default the write timeout stays at 30 seconds, which then caps a response. On any bind failure it closes every already-opened listener and clears the slice, so a partial bind never leaves sockets dangling.
+  - **Behavior:** Builds the handler with `routes()`, which registers `/decision/{target...}` (Go 1.22+ pattern routing with a wildcard tail, for every method, see [[api.handle_decision]]), `GET /health` and `GET /health/deep` ([[api.health]]) behind the body limit, resolves bindings, and opens a listener per address with a 30-second read timeout and a write timeout of `max(30s, ceiling + 5s)` (saturating), where the ceiling is `maxRequestTimeout` or else `requestTimeout`, so a request that asks for the longest allowed deadline can still be answered. With no ceiling and no default the write timeout stays at 30 seconds, which then caps a response. On any bind failure it closes every already-opened listener and clears the slice, so a partial bind never leaves sockets dangling.
   - **Side Effects:** Binds sockets; populates `api.listeners`.
   - **Exceptions:** `failed to listen on %s: %w`; binding-resolution errors.
 
@@ -63,4 +63,5 @@ Owns the HTTP surface: route registration, multi-address listener setup, server 
   - **`ListenerServerPair.Close` returns early on the first error**, so a failed listener close leaves the server unclosed. It is now only the fallback after the grace period and the cleanup for a partial `Setup`.
   - **`BaseContext` returns `context.WithoutCancel(setupCtx)`**: cancelling the serve context (the shutdown signal) must not cancel in-flight requests, or the drain would be pointless. Request contexts are still cancelled when their connection closes, which is how the `Close` fallback drops them, and the evaluation deadline bounds how long a request can run (with `--eval-timeout 0` and no ceiling there is no such bound, and only the grace-period `Close` ends the request).
   - **`Setup`'s `port` and `listen` are re-passed to `StartServer`**, which ignores them and uses the stored listeners. The parameters are vestigial and misleading.
+  - **The decision route has no method in its pattern on purpose** ([#364](https://github.com/sentrie-sh/sentrie/issues/364)). With one, the mux answers every other method with a plain text 405, and neither the CORS preflight nor the problem document in the handler is reached. The health routes keep `GET` in theirs, so other methods there still get the mux's plain text 405.
   - **The `{target...}` wildcard swallows the entire path tail**, so path parsing and validation are entirely delegated to `ResolveSegments`.

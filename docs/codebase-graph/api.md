@@ -35,7 +35,7 @@ The network-facing façade over the policy engine. It translates HTTP requests i
   - **Exceptions:** Bind failures.
 
 - **Signature:** `POST /decision/{target...}` - see [[api.handle_decision]]
-  - **Behavior:** The only functional endpoint. Body is `{"facts": {...}}`; response is `{"decisions": [...]}` on success, or RFC 9457 Problem Details on evaluation failure. The optional `Sentrie-Timeout` request header (a Go duration, up to `--eval-max-timeout`) chooses the evaluation deadline, and `Sentrie-Timeout-Applied` reports the one used ([#243](https://github.com/sentrie-sh/sentrie/issues/243)).
+  - **Behavior:** The only functional endpoint. Body is `{"facts": {...}}`; response is `{"decisions": [...]}` on success, or RFC 9457 Problem Details on evaluation failure. `OPTIONS` answers a CORS preflight; any other method is a 405 ([#364](https://github.com/sentrie-sh/sentrie/issues/364)). The optional `Sentrie-Timeout` request header (a Go duration, up to `--eval-max-timeout`) chooses the evaluation deadline, and `Sentrie-Timeout-Applied` reports the one used ([#243](https://github.com/sentrie-sh/sentrie/issues/243)).
   - **Side Effects:** Full policy evaluation.
   - **Exceptions:** RFC 9457 Problem Details on the handled error paths.
 

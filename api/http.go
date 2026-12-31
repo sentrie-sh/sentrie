@@ -161,8 +161,9 @@ func (api *HTTPAPI) newServer(ctx context.Context, handler http.Handler) *http.S
 func (api *HTTPAPI) routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Register the decision endpoint using Go 1.24 syntax
-	mux.Handle("POST /decision/{target...}",
+	// No method in the pattern: handleDecision answers a CORS preflight and a
+	// wrong method itself (#364). With "POST" here the mux would answer both.
+	mux.Handle("/decision/{target...}",
 		middleware.RequestIDMiddleware(
 			http.HandlerFunc(api.handleDecision),
 		),
