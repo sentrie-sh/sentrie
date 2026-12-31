@@ -976,3 +976,51 @@ func (s *RuntimeTestSuite) TestDataDeliverShortensATypeError() {
 		s.Greater(len(long), len(head)+490)
 	}
 }
+
+// Fixed values need no time, take none, and never go stale.
+func (s *RuntimeTestSuite) TestDataFixedDelivery() {
+	exec := s.storeExecutor(map[string]string{"a.sentrie": `namespace a
+data x: number max_age "1ns"
+policy p {
+  rule r = data x
+  export decision of r
+}
+`})
+	s.bubble(func(ctx context.Context, r *require.Assertions) {
+		x := exec.index.Namespaces["a"].Data["x"]
+		for i, at := range []time.Time{{}, time.Now().Add(-24 * time.Hour), time.Now().Add(24 * time.Hour), {}} {
+			d := delivery(fmt.Sprint("v", i), at, map[string]any{"a/x": i})
+			d.Fixed = true
+			r.NoError(exec.data.Deliver(ctx, d))
+			v := exec.data.current.Load().versions[x]
+			r.True(v.at.IsZero())
+			r.True(v.expires.IsZero())
+			time.Sleep(48 * time.Hour)
+			out, err := exec.ExecRule(ctx, "a", "p", "r", nil)
+			r.NoError(err)
+			r.EqualValues(i, out.Decision.Value.Any(), "a later fixed delivery replaces")
+			r.True(exec.data.Status()[0].Ready)
+		}
+		bad := delivery("bad", time.Time{}, map[string]any{"a/x": "seven"})
+		bad.Fixed = true
+		r.ErrorContains(exec.data.Deliver(ctx, bad), "does not match its declared type")
+	})
+}
+
+// A fixed delivery replaces timed values of the same bind: it has no time to be
+// older by.
+func (s *RuntimeTestSuite) TestDataFixedDeliveryReplacesTimedValues() {
+	exec := s.storeExecutor(map[string]string{"a.sentrie": `namespace a
+data x
+policy p {
+  rule r = data x
+  export decision of r
+}
+`})
+	s.deliver(exec, "timed", map[string]any{"a/x": 1})
+	fixed := delivery("fixed", time.Time{}, map[string]any{"a/x": 2})
+	fixed.Fixed = true
+	s.Require().NoError(exec.data.Deliver(s.T().Context(), fixed))
+	s.EqualValues(2, s.dataDecision(exec, "a", "p", "r", nil))
+	s.Equal("fixed", exec.data.Status()[0].Version)
+}

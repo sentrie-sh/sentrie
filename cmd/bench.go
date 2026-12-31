@@ -4,9 +4,7 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"runtime"
@@ -18,6 +16,7 @@ import (
 	"github.com/binaek/cling"
 	"github.com/sentrie-sh/sentrie/index"
 	"github.com/sentrie-sh/sentrie/loader"
+	"github.com/sentrie-sh/sentrie/ports"
 	sentrt "github.com/sentrie-sh/sentrie/runtime"
 )
 
@@ -68,6 +67,7 @@ func addBenchCmd(cli *cling.CLI) {
 				AsFlag(),
 			).
 			WithFlag(evalTimeoutFlag()).
+			WithFlag(dataFileFlag()).
 			WithFlag(runFlag()).
 			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
@@ -79,6 +79,7 @@ type benchCmdArgs struct {
 	Target          string `cling-name:"target"`
 	Facts           string `cling-name:"facts"`
 	FactFile        string `cling-name:"fact-file"`
+	DataFile        string `cling-name:"data-file"`
 	Benchtime       string `cling-name:"benchtime"`
 	Count           int    `cling-name:"count"`
 	EvalTimeout     string `cling-name:"eval-timeout"`
@@ -121,7 +122,7 @@ func benchCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkBinds(os.Stderr, idx, rf); err != nil {
+	if err := ports.Check(rf, idx); err != nil {
 		return err
 	}
 
@@ -130,7 +131,7 @@ func benchCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
-	if err := loadDataOnce(ctx, os.Stderr, exec, rf); err != nil {
+	if err := loadDataOnce(ctx, os.Stderr, exec, rf, input.DataFile); err != nil {
 		return err
 	}
 
@@ -176,14 +177,14 @@ func loadBenchFacts(factFile, factsJSON string) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		var fromFile map[string]any
-		if err := json.NewDecoder(bytes.NewReader(content)).Decode(&fromFile); err != nil {
+		fromFile, err := decodeFacts(content, "fact file")
+		if err != nil {
 			return nil, err
 		}
 		facts = mergeFacts(facts, fromFile)
 	}
-	var fromFlag map[string]any
-	if err := json.NewDecoder(strings.NewReader(factsJSON)).Decode(&fromFlag); err != nil {
+	fromFlag, err := decodeFacts([]byte(factsJSON), "facts")
+	if err != nil {
 		return nil, fmt.Errorf("invalid --facts: %w", err)
 	}
 	// Merged as exec merges them: objects deeply, lists replaced (#147).

@@ -124,7 +124,8 @@ func (s *RunfileTestSuite) TestPortAndBindErrors() {
 		{"name with a space", port(head + "refresh = \"5m\"\nauth = { bearer = { env = \"hunter2 \" } }"), auth},
 		{"token in place of the table", port(head + "refresh = \"5m\"\nauth = { bearer = \"tok\" }"), ""},
 
-		{"reserved bind", okPort + "[bind.default]\nport = \"p\"", `[bind.default]: "default" is the name of values that come from the pack`},
+		{"reserved bind", okPort + "[bind.default]\nport = \"p\"", `[bind.default]: "default" is the name of values that no bind delivers`},
+		{"reserved bind for --data-file", okPort + "[bind.data-file]\nport = \"p\"", `[bind.data-file]: "data-file" is the name of values that no bind delivers`},
 		{"no port", bind("path = \"/x\"\ndata = [\"a/x\"]"), "[bind.b]: port is missing"},
 		{"unknown port", bind("port = \"q\""), "[bind.b]: port: there is no [port.q]"},
 		{"no path", bind("port = \"p\"\ndata = [\"a/x\"]"), slash},

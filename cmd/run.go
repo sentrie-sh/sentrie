@@ -5,16 +5,23 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/binaek/cling"
+	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/capabilities"
 	"github.com/sentrie-sh/sentrie/constants"
 	"github.com/sentrie-sh/sentrie/index"
+	"github.com/sentrie-sh/sentrie/loader"
 	"github.com/sentrie-sh/sentrie/pack"
 	"github.com/sentrie-sh/sentrie/ports"
 	"github.com/sentrie-sh/sentrie/runfile"
@@ -24,6 +31,7 @@ import (
 
 const (
 	runFlagName             = "run"
+	dataFileFlagName        = "data-file"
 	devCapabilitiesFlagName = "dev-capabilities"
 )
 
@@ -45,17 +53,27 @@ func devCapabilitiesFlag() cling.CmdFlag {
 		AsFlag()
 }
 
-// checkGrantFlags fails when --run or --dev-capabilities is repeated, or --run
-// is given without a value. cling silently keeps the first of a repeated flag,
-// and an empty --run, as from an unset variable in a script, would drop the
-// runfile the operator meant: either way the pack could run, or pass validate,
-// under a wider grant than the command line says. args are the action's: its
-// positionals, then every flag given as --name=value.
+// dataFileFlag is the --data-file flag shared by exec and bench.
+func dataFileFlag() cling.CmdFlag {
+	return cling.
+		NewStringCmdInput(dataFileFlagName).
+		WithDefault("").
+		WithDescription("JSON file with values for data declarations, by full name; used instead of their defaults and binds").
+		AsFlag()
+}
+
+// checkGrantFlags fails when --run, --data-file or --dev-capabilities is
+// repeated, or one of the first two is given without a value. cling silently
+// keeps the first of a repeated flag, and an empty --run, as from an unset
+// variable in a script, would drop the runfile the operator meant: either way
+// the pack could run, or pass validate, under a wider grant than the command
+// line says. An empty --data-file would likewise evaluate other data. args are
+// the action's: its positionals, then every flag given as --name=value.
 func checkGrantFlags(args []string) error {
 	seen := map[string]bool{}
 	for _, arg := range args {
 		name, value, _ := strings.Cut(arg, "=")
-		if name != "--"+runFlagName && name != "--"+devCapabilitiesFlagName {
+		if name != "--"+runFlagName && name != "--"+dataFileFlagName && name != "--"+devCapabilitiesFlagName {
 			continue
 		}
 		if seen[name] {
@@ -64,6 +82,9 @@ func checkGrantFlags(args []string) error {
 		seen[name] = true
 		if name == "--"+runFlagName && value == "" {
 			return fmt.Errorf("%s needs a file; leave it out to use %s", name, constants.EnvRun)
+		}
+		if name == "--"+dataFileFlagName && value == "" {
+			return fmt.Errorf("%s needs a file", name)
 		}
 	}
 	return nil
@@ -144,12 +165,23 @@ func checkBinds(stderr io.Writer, idx *index.Index, rf *runfile.Runfile) error {
 
 // loadDataOnce fills exec's data for a command that evaluates and then exits:
 // it waits for every bind, so that a default is used only if the load failed,
-// which it warns about. It fails when a declaration ends up without a value.
+// which it warns about. Values from dataFile, "" for none, come first: a bind
+// loads only for what the file leaves out. It fails when a declaration ends up
+// without a value.
 // serve loads in the background instead and starts without a value. validate
 // loads nothing, since the pack itself is sound.
-func loadDataOnce(ctx context.Context, stderr io.Writer, exec runtime.Executor, rf *runfile.Runfile) error {
+func loadDataOnce(ctx context.Context, stderr io.Writer, exec runtime.Executor, rf *runfile.Runfile, dataFile string) error {
+	supplied, err := applyDataFile(ctx, exec, dataFile)
+	if err != nil {
+		return fmt.Errorf("--%s %s: %w", dataFileFlagName, dataFile, err)
+	}
+	rf = withoutData(rf, supplied)
+
 	var errs []error
 	for _, d := range ports.Unfed(rf, exec.Index()) {
+		if _, ok := supplied[d.FQN.String()]; ok {
+			continue
+		}
 		errs = append(errs, fmt.Errorf("data '%s' at %s has no value: it declares no default, and no bind in a runfile feeds it", d.FQN, d.Statement.Span()))
 	}
 	if len(errs) > 0 {
@@ -189,6 +221,64 @@ func loadDataOnce(ctx context.Context, stderr io.Writer, exec runtime.Executor, 
 		}
 	}
 	return nil
+}
+
+// applyDataFile gives exec's declarations the values in the file at path and
+// returns those values by full name. An empty path supplies nothing.
+func applyDataFile(ctx context.Context, exec runtime.Executor, path string) (map[string]box.Value, error) {
+	if path == "" {
+		return nil, nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	// Unlike version 1 of the package, this rejects a name that occurs twice.
+	var raw map[string]jsontext.Value
+	err = json.Unmarshal(content, &raw)
+	if mistyped := (*json.SemanticError)(nil); errors.As(err, &mistyped) || (err == nil && raw == nil) {
+		return nil, errors.New("must be a JSON object whose keys are full names of data, such as \"acme/authz/teams\"")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("invalid JSON: %w", err)
+	}
+	values := map[string]box.Value{}
+	for _, d := range exec.Index().AllData() {
+		name := d.FQN.String()
+		if value, ok := raw[name]; ok {
+			if values[name], err = loader.DecodeDataJSON(value); err != nil {
+				return nil, fmt.Errorf("data '%s': %w", name, err)
+			}
+			delete(raw, name)
+		}
+	}
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		errs = append(errs, fmt.Errorf("the pack does not declare data '%s'", name))
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return values, exec.Data().Deliver(ctx, runtime.DataDelivery{
+		Bind: dataFileFlagName, Version: fmt.Sprintf("sha256:%x", sha256.Sum256(content)), Fixed: true, Values: values,
+	})
+}
+
+// withoutData returns rf with binds only for data that is not in supplied.
+func withoutData(rf *runfile.Runfile, supplied map[string]box.Value) *runfile.Runfile {
+	out := *rf
+	out.Binds = map[string]*runfile.Bind{}
+	for name, b := range rf.Binds {
+		left := *b
+		left.Data = slices.DeleteFunc(slices.Clone(b.Data), func(data string) bool {
+			_, ok := supplied[data]
+			return ok
+		})
+		if len(left.Data) > 0 {
+			out.Binds[name] = &left
+		}
+	}
+	return &out
 }
 
 // explainDenial says how to grant what err reports as not granted.

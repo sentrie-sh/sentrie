@@ -26,8 +26,9 @@ const DefaultTimeout = 5 * time.Second
 // minRefresh keeps a typo such as "1ms" from flooding the source.
 const minRefresh = time.Second
 
-// reservedBind is what traces and /health/deep call a value from the pack.
-const reservedBind = "default"
+// reservedBinds are what traces and /health/deep call values that no bind
+// delivered: from the pack, and from --data-file.
+var reservedBinds = []string{"default", "data-file"}
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -144,8 +145,8 @@ func (r *Runfile) checkBind(name string, b *Bind) error {
 	switch {
 	case name == "":
 		return errors.New("the name is empty")
-	case name == reservedBind:
-		return fmt.Errorf("%q is the name of values that come from the pack; choose another", name)
+	case slices.Contains(reservedBinds, name):
+		return fmt.Errorf("%q is the name of values that no bind delivers; choose another", name)
 	case b.Port == "":
 		return errors.New("port is missing")
 	case r.Ports[b.Port] == nil:

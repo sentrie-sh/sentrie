@@ -178,8 +178,8 @@ func (s *CmdTestSuite) TestBenchFactFileAndFlagMergeDeeply() {
 	facts, err := loadBenchFacts(file, `{"opts": {"a": {"y": 2}, "items": [9]}}`)
 	s.Require().NoError(err)
 	s.Equal(map[string]any{
-		"user": float64(1),
-		"opts": map[string]any{"a": map[string]any{"x": float64(1), "y": float64(2)}, "items": []any{float64(9)}},
+		"user": json.Number("1"),
+		"opts": map[string]any{"a": map[string]any{"x": json.Number("1"), "y": json.Number("2")}, "items": []any{json.Number("9")}},
 	}, facts)
 }
 

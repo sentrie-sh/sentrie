@@ -93,7 +93,7 @@ policy p {
 	s.Equal(box.Bool(true).Any(), get("same", "x"))
 	s.EqualValues(1, get("half", "x"))
 	s.EqualValues(2, get("fromDefault", "x"))
-	s.Equal([]any{float64(2), float64(4)}, get("inLambda", "x"))
+	s.Equal([]any{int64(2), int64(4)}, get("inLambda", "x"))
 	s.EqualValues(3, get("inBlock", "x"))
 
 	out, err := exec.ExecRule(s.T().Context(), "data/test", "p", "canWrite", map[string]any{"user": "admin"})
