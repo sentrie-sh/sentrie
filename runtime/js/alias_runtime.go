@@ -26,9 +26,25 @@ type AliasRuntime struct {
 // until the process dies; past this depth a call throws a stack overflow.
 const MaxCallStackSize = 10_000
 
+// guardPrototype keeps the keys of facts and data from changing what objects
+// inherit. Without it, a module that copies {"__proto__": {"admin": true}} with
+// Object.assign gets an object whose admin is true, and a careless deep merge gives
+// that to every object, also through "constructor" and "prototype".
+//
+// "__proto__" becomes a name like any other, and Object.prototype takes no new
+// properties. Object.getPrototypeOf, Object.setPrototypeOf and { __proto__: x } in
+// a program still work.
+var guardPrototype = goja.MustCompile("sentrie:guard-prototype", `
+delete Object.prototype.__proto__;
+Object.preventExtensions(Object.prototype);
+`, true)
+
 func NewAliasRuntime(reg *Registry, baseDir string) *AliasRuntime {
 	rt := goja.New()
 	rt.SetMaxCallStackSize(MaxCallStackSize)
+	if _, err := rt.RunProgram(guardPrototype); err != nil {
+		panic(err) // a fixed program in a new VM
+	}
 	return &AliasRuntime{
 		VM:      rt,
 		Reg:     reg,

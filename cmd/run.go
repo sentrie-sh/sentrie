@@ -156,7 +156,7 @@ func checkBinds(stderr io.Writer, idx *index.Index, rf *runfile.Runfile) error {
 		return err
 	}
 	for _, warning := range ports.Warnings(rf, idx) {
-		if _, err := fmt.Fprintf(stderr, "warning: %s\n", warning); err != nil {
+		if _, err := fmt.Fprintf(stderr, "warning: %s\n", oneLine(warning)); err != nil {
 			return err
 		}
 	}
@@ -216,7 +216,7 @@ func loadDataOnce(ctx context.Context, stderr io.Writer, exec runtime.Executor, 
 		return errors.Join(append([]error{loadErr}, errs...)...)
 	}
 	for _, warning := range warnings {
-		if _, err := fmt.Fprintf(stderr, "warning: %s\n", warning); err != nil {
+		if _, err := fmt.Fprintf(stderr, "warning: %s\n", oneLine(warning)); err != nil {
 			return err
 		}
 	}

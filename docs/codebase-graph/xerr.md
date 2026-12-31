@@ -88,7 +88,7 @@ tags: error-taxonomy, diagnostics, sentinel-errors, failure-modes
   - **Exceptions:** N/A.
 
 - **Signature:** `Excerpt(text: string, limit: int) -> string` (`excerpt.go`)
-  - **Behavior:** Makes text from outside the pack fit to be part of an error: cuts it to `limit` bytes and replaces what cannot be printed with a space. Every error that quotes a dataset or the answer of a server goes through it, since `exec` prints errors to a terminal and `serve` logs them on every retry.
+  - **Behavior:** Makes text from outside the pack fit to be part of an error: cuts it to `limit` bytes and replaces what could change a terminal (`IsHarmless`) with a space. Every error that quotes a dataset or the answer of a server goes through it, since `exec` prints errors to a terminal and `serve` logs them on every retry.
   - **Side Effects:** None.
   - **Exceptions:** N/A.
 

@@ -255,7 +255,7 @@ func sortOutputs(outputs []*runtime.ExecutorOutput) ExecutorOutputMap {
 // for example on a non-finite number produced by arithmetic, and that failure
 // is returned rather than leaving stdout empty with a zero exit status.
 func formatOutputJSON(m []*runtime.ExecutorOutput) error {
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(JSONWriter(os.Stdout))
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(m); err != nil {
 		return fmt.Errorf("encoding output: %w", err)
@@ -305,7 +305,7 @@ func formatOutputTable(x []*runtime.ExecutorOutput) {
 			fmt.Println()
 			fmt.Printf("Values:    \n")
 			for ruleName, ruleData := range policyData {
-				fmt.Printf("  ✓ %s: %v\n", ruleName, ruleData.Decision.Value)
+				fmt.Printf("  ✓ %s: %s\n", ruleName, oneLine(ruleData.Decision.Value))
 			}
 			fmt.Println()
 
@@ -319,7 +319,7 @@ func formatOutputTable(x []*runtime.ExecutorOutput) {
 				fmt.Printf("Errors:    \n")
 				for ruleName, ruleData := range policyData {
 					if ruleData.Error != nil {
-						fmt.Printf("  ! %s: %s\n", ruleName, ruleData.Error.Detail)
+						fmt.Printf("  ! %s: %s\n", ruleName, oneLine(ruleData.Error.Detail))
 					}
 				}
 				fmt.Println()
@@ -378,6 +378,7 @@ func formatTrinaryState(state any) string {
 // formatAttachment formats attachment values with proper indentation
 func formatAttachment(name string, attachment any, indent int) {
 	indentStr := strings.Repeat(" ", indent)
+	name = oneLine(name) // a key of a dict can come from outside too
 	if boxed, ok := attachment.(box.Value); ok {
 		if boxed.IsUndefined() {
 			fmt.Printf("%s     %s: undefined\n", indentStr, name)
@@ -386,7 +387,7 @@ func formatAttachment(name string, attachment any, indent int) {
 		if list, lok := boxed.ListValue(); lok {
 			fmt.Printf("%s     %s:\n", indentStr, name)
 			for _, item := range list {
-				fmt.Printf("%s      - %v\n", indentStr, item)
+				fmt.Printf("%s      - %s\n", indentStr, oneLine(item))
 			}
 			return
 		}
@@ -397,13 +398,13 @@ func formatAttachment(name string, attachment any, indent int) {
 			}
 			return
 		}
-		fmt.Printf("%s     %s: %v\n", indentStr, name, boxed)
+		fmt.Printf("%s     %s: %s\n", indentStr, name, oneLine(boxed))
 		return
 	}
 	if list, ok := attachment.([]any); ok {
 		fmt.Printf("%s     %s:\n", indentStr, name)
 		for _, item := range list {
-			fmt.Printf("%s      - %v\n", indentStr, item)
+			fmt.Printf("%s      - %s\n", indentStr, oneLine(item))
 		}
 		return
 	}
@@ -416,5 +417,5 @@ func formatAttachment(name string, attachment any, indent int) {
 		return
 	}
 
-	fmt.Printf("%s     %s: %v\n", indentStr, name, attachment)
+	fmt.Printf("%s     %s: %s\n", indentStr, name, oneLine(attachment))
 }

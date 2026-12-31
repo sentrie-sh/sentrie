@@ -17,9 +17,16 @@ func Excerpt(text string, limit int) string {
 		text = strings.ToValidUTF8(text[:limit], "") + "... (cut)"
 	}
 	return strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
+		if IsHarmless(r) {
 			return r
 		}
 		return ' '
 	}, text)
+}
+
+// IsHarmless says whether a character can be shown without changing the terminal or
+// the text around it. Besides what unicode.IsPrint accepts these are other spaces, and
+// the two joiners that Persian, Indic scripts and emoji need.
+func IsHarmless(r rune) bool {
+	return unicode.IsPrint(r) || unicode.Is(unicode.Zs, r) || r == '\u200c' || r == '\u200d'
 }
