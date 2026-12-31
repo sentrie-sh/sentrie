@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/pack"
@@ -240,4 +241,15 @@ func (s *LoaderTestSuite) TestLoadDataDefaults_DigestsEachFile() {
 		"data/a.json": fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(`{"k": 1}`))),
 		"b.json":      fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(`{"k":1}`))),
 	}, p.DataDigests, "the same value in different bytes is a different version")
+}
+
+// serve logs these errors on every retry, and exec prints them to a terminal.
+func (s *LoaderTestSuite) TestDecodeDataJSONErrorsAreShort() {
+	long := strings.Repeat("9", 1<<20)
+	for _, doc := range []string{long, `{"` + long + `": 1, "` + long + `": 2}`, `{"a\u001b[2J": 1, "a\u001b[2J": 2}`} {
+		_, err := DecodeDataJSON([]byte(doc))
+		s.Require().Error(err)
+		s.Less(len(err.Error()), 600)
+		s.NotContains(err.Error(), "\x1b")
+	}
 }

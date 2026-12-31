@@ -20,6 +20,8 @@ tags: error-taxonomy, diagnostics, sentinel-errors, failure-modes
 | [[index]] | `LAYERED_ON` | [[xerr]] | Static validation emits `ErrIndex`-rooted failures for shape, rule, and namespace problems. |
 | [[builtins]] | `LAYERED_ON` | [[xerr]] | Builtin implementations raise arity and argument-kind errors carrying call-site spans. |
 | [[runtime]] | `LAYERED_ON` | [[xerr]] | Evaluation raises fact-resolution, recursion, module-invocation, and injected errors. |
+| [[loader]] | `LAYERED_ON` | [[xerr]] | Cuts and cleans what an error quotes from a dataset. |
+| [[ports]] | `CALLS` | [[xerr]] | Cuts and cleans what a git source says. |
 | [[cmd]] | `CALLS` | [[xerr]] | CLI classifies failures to choose exit disposition and error rendering. |
 | [[api]] | `CALLS` | [[xerr]] | HTTP layer maps error categories onto RFC 7807 problem-detail responses. |
 
@@ -82,6 +84,11 @@ tags: error-taxonomy, diagnostics, sentinel-errors, failure-modes
 
 - **Signature:** `ErrShapeValidation(msg)` / `ErrInvalidType(got, expected)` / `ErrInvalidInvocation(reason)` / `ErrConflict(what, where, with: tokens.Range)`
   - **Behavior:** Type and shape contract violations. `ErrConflict` is notable for carrying **two** spans (the declaration and the conflicting redeclaration), enabling paired diagnostics.
+  - **Side Effects:** None.
+  - **Exceptions:** N/A.
+
+- **Signature:** `Excerpt(text: string, limit: int) -> string` (`excerpt.go`)
+  - **Behavior:** Makes text from outside the pack fit to be part of an error: cuts it to `limit` bytes and replaces what cannot be printed with a space. Every error that quotes a dataset or the answer of a server goes through it, since `exec` prints errors to a terminal and `serve` logs them on every retry.
   - **Side Effects:** None.
   - **Exceptions:** N/A.
 

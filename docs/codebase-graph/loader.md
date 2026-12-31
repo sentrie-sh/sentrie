@@ -19,6 +19,7 @@ tags: filesystem, manifest-discovery, schema-validation, bootstrap, toml
 | `loader` | `LAYERED_ON` | [[constants]] | Composes `PackFileName` from `constants.APPNAME` + `constants.PackFileExtension`; filters sources by `constants.PolicyFileExtension`. |
 | `loader` | `CALLS` | [[parser]] | `LoadPrograms` constructs a `parser.NewParser` per discovered file and calls `ParseProgram`. |
 | `loader` | `LAYERED_ON` | [[ast]] | Returns `[]*ast.Program`. |
+| `loader` | `LAYERED_ON` | [[xerr]] | `Excerpt` cuts and cleans what an error quotes from a dataset. |
 | `loader` | `IMPORTS` | `ext.pelletier.go-toml` | Manifest decoding, performed twice: once into a raw map for unknown-key detection, once into the typed struct. |
 | `loader` | `IMPORTS` | `ext.xeipuuv.gojsonschema` | Compiles the embedded Draft-7 `schema.json` at package init and validates the marshalled manifest. |
 | `loader` | `READS_FROM` | [[infra.filesystem]] | `os.Stat`, `os.ReadFile`, and `fs.WalkDir` over the pack directory tree; `os.OpenRoot` for data default files. |
