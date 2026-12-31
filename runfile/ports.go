@@ -15,8 +15,11 @@ import (
 	"time"
 )
 
-// AdapterHTTPS is the transport of a port that is polled over HTTPS.
-const AdapterHTTPS = "https"
+// The transports of a port.
+const (
+	AdapterHTTPS = "https" // Sentrie loads the data, again and again
+	AdapterPush  = "push"  // writers send the data to a running serve
+)
 
 // DefaultTimeout bounds one load of a port that sets no timeout. It is below
 // the default evaluation deadline, so a decision that waits for a source that
@@ -34,14 +37,20 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Port is a connection to a source of data.
 type Port struct {
-	Adapter string   `toml:"adapter"`
+	Adapter string `toml:"adapter"`
+	Auth    *Auth  `toml:"auth"`
+
+	// Of an https port.
 	URL     string   `toml:"url"`
 	Refresh Duration `toml:"refresh"`
 	Timeout Duration `toml:"timeout"` // DefaultTimeout when left out
-	Auth    *Auth    `toml:"auth"`
+
+	// Of a push port.
+	MaxBody Size `toml:"max_body"` // 0 when left out
 }
 
-// Auth is what Sentrie sends to a port's source.
+// Auth is what Sentrie sends to the source of an https port, and what the
+// writers of a push port must present.
 type Auth struct {
 	Bearer *Secret `toml:"bearer"`
 }
@@ -53,7 +62,7 @@ type Secret struct {
 }
 
 // Bind is one dataset: where it is on a port, and the data declarations it
-// feeds, by full name.
+// feeds, by full name. On a push port it has no path.
 type Bind struct {
 	Port string   `toml:"port"`
 	Path string   `toml:"path"`
@@ -75,7 +84,7 @@ func (d *Duration) UnmarshalText(text []byte) error {
 
 func (d Duration) String() string { return time.Duration(d).String() }
 
-// URLOf returns the address of the dataset of b, a bind of r.
+// URLOf returns the address of the dataset of b, a bind of r on an https port.
 func (r *Runfile) URLOf(b *Bind) (*url.URL, error) {
 	base, err := parsePortURL(r.Ports[b.Port].URL)
 	if err != nil {
@@ -116,10 +125,43 @@ func (r *Runfile) checkPorts() error {
 func (p *Port) check() error {
 	switch p.Adapter {
 	case AdapterHTTPS:
+		if err := p.checkHTTPS(); err != nil {
+			return err
+		}
+	case AdapterPush:
+		if err := p.checkPush(); err != nil {
+			return err
+		}
 	case "":
-		return fmt.Errorf("adapter is missing; use %q", AdapterHTTPS)
+		return fmt.Errorf("adapter is missing; use %q or %q", AdapterHTTPS, AdapterPush)
 	default:
-		return fmt.Errorf("adapter: %q is not supported; use %q", p.Adapter, AdapterHTTPS)
+		return fmt.Errorf("adapter: %q is not supported; use %q or %q", p.Adapter, AdapterHTTPS, AdapterPush)
+	}
+	// The text is not repeated: it may be the token itself, written here by
+	// mistake.
+	if p.Auth != nil && (p.Auth.Bearer == nil || !envName.MatchString(p.Auth.Bearer.Env)) {
+		return errors.New("auth: write { bearer = { env = \"NAME\" } }, where NAME is the environment variable that holds the token")
+	}
+	return nil
+}
+
+func (p *Port) checkPush() error {
+	switch {
+	case p.URL != "":
+		return errors.New("url: a push port has none; writers send the data to serve")
+	case p.Refresh != 0:
+		return errors.New("refresh: a push port has none; writers decide when to send data")
+	case p.Timeout != 0:
+		return errors.New("timeout: a push port has none")
+	case p.Auth == nil:
+		return errors.New("auth is missing; writers must present a token: { bearer = { env = \"NAME\" } }")
+	}
+	return nil
+}
+
+func (p *Port) checkHTTPS() error {
+	if p.MaxBody != 0 {
+		return errors.New("max_body: only a push port has one")
 	}
 	if _, err := parsePortURL(p.URL); err != nil {
 		return fmt.Errorf("url: %w", err)
@@ -132,11 +174,6 @@ func (p *Port) check() error {
 	}
 	if p.Timeout == 0 {
 		p.Timeout = Duration(DefaultTimeout)
-	}
-	// The text is not repeated: it may be the token itself, written here by
-	// mistake.
-	if p.Auth != nil && (p.Auth.Bearer == nil || !envName.MatchString(p.Auth.Bearer.Env)) {
-		return errors.New("auth: write { bearer = { env = \"NAME\" } }, where NAME is the environment variable that holds the token")
 	}
 	return nil
 }
@@ -152,7 +189,11 @@ func (r *Runfile) checkBind(name string, b *Bind) error {
 	case r.Ports[b.Port] == nil:
 		return fmt.Errorf("port: there is no [port.%s]", b.Port)
 	}
-	if _, err := parseBindPath(b.Path); err != nil {
+	if r.Ports[b.Port].Adapter == AdapterPush {
+		if b.Path != "" {
+			return errors.New("path: a bind on a push port has none; its name is its address")
+		}
+	} else if _, err := parseBindPath(b.Path); err != nil {
 		return fmt.Errorf("path: %w", err)
 	}
 	if len(b.Data) == 0 {

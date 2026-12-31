@@ -5,9 +5,11 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
 
 	"github.com/binaek/cling"
 	"github.com/sentrie-sh/sentrie/api"
@@ -44,6 +46,18 @@ func addServeCmd(cli *cling.CLI) {
 				WithDescription("Largest request body to accept, in bytes; a larger one is answered with 413. 0 disables the limit").
 				AsFlag(),
 			).
+			WithFlag(cling.
+				NewIntCmdInput("data-port").
+				WithDefault(7530).
+				WithDescription("Port to accept pushed data on, if the runfile has a push port").
+				AsFlag(),
+			).
+			WithFlag(cling.
+				NewCmdSliceInput[string]("data-listen").
+				WithDefault([]string{"local"}).
+				WithDescription("Address(es) to accept pushed data on, as for --http-listen").
+				AsFlag(),
+			).
 			WithFlag(evalTimeoutFlag()).
 			WithFlag(evalMaxTimeoutFlag()).
 			WithFlag(runFlag()).
@@ -57,6 +71,8 @@ type serveCmdArgs struct {
 	PackLocation    string   `cling-name:"pack-location"`
 	Listen          []string `cling-name:"http-listen"`
 	MaxBodyBytes    int      `cling-name:"http-max-body-bytes"`
+	DataPort        int      `cling-name:"data-port"`
+	DataListen      []string `cling-name:"data-listen"`
 	EvalTimeout     string   `cling-name:"eval-timeout"`
 	EvalMaxTimeout  string   `cling-name:"eval-max-timeout"`
 	Run             string   `cling-name:"run"`
@@ -150,6 +166,10 @@ func serveCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = exec.Close() }()
+	receiver, err := ports.NewReceiver(rf, os.Getenv, exec.Data())
+	if err != nil {
+		return err
+	}
 	for _, d := range ports.Unfed(rf, idx) {
 		fmt.Fprintf(os.Stderr, "warning: data '%s' has no default and no bind; every rule that reads it fails, and /health/deep reports 503\n", d.FQN)
 	}
@@ -164,9 +184,16 @@ func serveCmd(ctx context.Context, args []string) error {
 		return fmt.Errorf("invalid or unusable --http-listen/--http-port: %w", err)
 	}
 
-	go func() {
-		server.StartServer(ctx, input.Port, input.Listen)
-	}()
+	servers := []*api.HTTPAPI{server}
+	if receiver != nil {
+		data := api.NewDataAPI(receiver)
+		if err := data.Setup(ctx, input.DataPort, input.DataListen); err != nil {
+			return errors.Join(fmt.Errorf("invalid or unusable --data-listen/--data-port: %w", err), server.StopServer(ctx))
+		}
+		servers = append(servers, data)
+		go data.StartServer(ctx, input.DataPort, input.DataListen)
+	}
+	go server.StartServer(ctx, input.Port, input.Listen)
 
 	<-ctx.Done()
 
@@ -177,5 +204,11 @@ func serveCmd(ctx context.Context, args []string) error {
 	defer cancel()
 	slog.InfoContext(shutdownCtx, "Shutting down", "grace_period", api.DefaultShutdownGracePeriod.String())
 
-	return server.StopServer(shutdownCtx)
+	errs := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, server := range servers {
+		wg.Go(func() { errs[i] = server.StopServer(shutdownCtx) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

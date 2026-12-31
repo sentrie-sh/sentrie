@@ -47,7 +47,7 @@ tags: filesystem, manifest-discovery, schema-validation, bootstrap, toml
 - **Signature:** `DecodeDataJSON(content) -> (box.Value, error)`
   - **Behavior:** Decodes exactly one JSON document into the values request facts would get. [[ports]] uses it, with `MaxDataFileSize`, for what it loads.
   - **Side Effects:** None.
-  - **Exceptions:** Invalid JSON; content after the document.
+  - **Exceptions:** Invalid JSON; content after the document; a name that occurs twice in an object; invalid UTF-8.
 
 - **Signature:** `loadDataDefaults(ctx, p *pack.PackFile, programs []*ast.Program) -> error` / `MaxDataFileSize` (16 MiB)
   - **Behavior:** Called by `LoadPrograms`. For each data declaration with a `default`: rejects absolute and non-local paths (`filepath.IsLocal`), opens the file through an `os.Root` on `Location` (so symlinks are confined to the pack), requires a regular file, bounds the size by stat and by a limited read, decodes one JSON document with `encoding/json` and boxes it with `box.FromBoundaryAny`. A file named by several declarations is read once.
@@ -68,7 +68,7 @@ tags: filesystem, manifest-discovery, schema-validation, bootstrap, toml
 - **Statefulness:** Stateless functions over package-level singletons. The compiled JSON schema and its loader are process-wide, built once in `init()`.
 - **Performance/Scale Notes:** The manifest is decoded **twice** (raw map, then struct) and marshalled to JSON a third time for schema validation - irrelevant for a one-shot CLI run, worth knowing for a long-lived [[api]] server that reloads packs per request. `LoadPrograms` parses files **sequentially**; parse time scales linearly with pack size.
 - **Dependencies Risk:**
-  - **Data decoding mirrors fact decoding.** `DecodeDataJSON` uses `UseNumber`, `box.CheckJSONNumbers` and `box.FromBoundaryAny`, as request facts do (#166), so an integer beyond 2^53 is equal in both. A change to fact decoding must be made here too.
+  - **Data decoding mirrors fact decoding.** `DecodeDataJSON` uses `UseNumber`, `box.CheckJSONNumbers` and `box.FromBoundaryAny`, as request facts do (#166), so an integer beyond 2^53 is equal in both. A change to fact decoding must be made here too. Unlike facts, data with a name that occurs twice in an object, or with invalid UTF-8, is an error.
   - **`init()` panics.** If the embedded `schema.json` fails to compile, the package panics at import time, taking down the binary before `main` runs. Any edit to `schema.json` must be exercised by simply running the binary.
   - **File-handle leak.** `LoadPrograms` calls `os.Open` per policy file and never closes the handle - the parser holds the reader and nothing releases it. On a large pack or a long-lived server this exhausts descriptors.
   - **Upward search can escape the intended pack.** `locatePackFile` walks parent directories until it hits `/` (or a Windows drive root), so running from a subdirectory of an *unrelated* project can silently bind to an ancestor's manifest. It refuses to start from `/` or an empty path, but there is no other containment.

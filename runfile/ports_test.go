@@ -103,7 +103,7 @@ func (s *RunfileTestSuite) TestPortAndBindErrors() {
 	)
 	for _, c := range []struct{ name, src, want string }{
 		{"no adapter", port("url = \"https://h\"\nrefresh = \"5m\""), `[port.p]: adapter is missing; use "https"`},
-		{"other adapter", port("adapter = \"push\""), `[port.p]: adapter: "push" is not supported; use "https"`},
+		{"other adapter", port("adapter = \"git\""), `[port.p]: adapter: "git" is not supported; use "https" or "push"`},
 		{"adapter in another case", port("adapter = \"HTTPS\""), `"HTTPS" is not supported`},
 		{"no url", port("adapter = \"https\""), "[port.p]: url: is missing"},
 		{"no refresh", port(head), "[port.p]: refresh is missing"},
@@ -152,7 +152,7 @@ func (s *RunfileTestSuite) TestPortAndBindErrors() {
 		{"twice in one bind", bind("port = \"p\"\npath = \"/x\"\ndata = [\"a/x\", \"a/x\"]"), `[bind.b]: data: "a/x" is already fed by [bind.b]`},
 		{"in two binds", okPort + okBind + "[bind.c]\nport = \"p\"\npath = \"/y\"\ndata = [\"a/y\", \"a/x\"]", `[bind.c]: data: "a/x" is already fed by [bind.b]; a declaration has one source`},
 
-		{"unknown port key", okPort + "retries = 3", `[port.p]: unknown key "retries"; allowed: adapter, auth, refresh, timeout, url`},
+		{"unknown port key", okPort + "retries = 3", `[port.p]: unknown key "retries"; allowed: adapter, auth, max_body, refresh, timeout, url`},
 		{"port key in another case", okPort + "Timeout = \"1s\"", `[port.p]: unknown key "Timeout"`},
 		{"url in another case", port("adapter = \"https\"\nURL = \"https://h\"\nrefresh = \"5m\""), `[port.p]: unknown key "URL"`},
 		{"unknown bind key", okPort + okBind + "Data = []", `[bind.b]: unknown key "Data"; allowed: data, path, port`},
@@ -196,4 +196,60 @@ func (s *RunfileTestSuite) TestURLOf() {
 	s.Error(err)
 	_, err = r.URLOf(&Bind{Port: "q", Path: "x"})
 	s.Error(err)
+}
+
+const okPush = "[port.f]\nadapter = \"push\"\nauth = { bearer = { env = \"T\" } }\n"
+
+func (s *RunfileTestSuite) TestParseReadsAPushPort() {
+	r, err := Parse([]byte(okPush + "max_body = \"10MB\"\n[port.g]\nadapter = \"push\"\nauth = { bearer = { env = \"T\" } }\n[bind.b]\nport = \"f\"\ndata = [\"a/x\"]\n"))
+	s.Require().NoError(err)
+	s.Equal(&Port{Adapter: AdapterPush, MaxBody: 10_000_000, Auth: &Auth{Bearer: &Secret{Env: "T"}}}, r.Ports["f"])
+	s.Zero(r.Ports["g"].MaxBody)
+	s.Zero(r.Ports["g"].Timeout, "no default timeout on a push port")
+	s.Equal(&Bind{Port: "f", Data: []string{"a/x"}}, r.Binds["b"])
+}
+
+func (s *RunfileTestSuite) TestSizes() {
+	for text, want := range map[string]Size{
+		"1KB": 1000, "1KiB": 1024, "2MB": 2_000_000, "2MiB": 2 << 20, "3GB": 3_000_000_000, "3GiB": 3 << 30,
+		"9223372036854775KB": 9223372036854775000, "8589934591GiB": 8589934591 << 30,
+	} {
+		r, err := Parse([]byte(okPush + "max_body = \"" + text + "\""))
+		s.Require().NoError(err, text)
+		s.Equal(want, r.Ports["f"].MaxBody, text)
+	}
+	for _, text := range []string{
+		"", "0KB", "0MiB", "-1KB", "10", "10B", "KB", "MiB", "10mb", "10 MB", " 10MB", "10MB ", "1.5MB", "10TB", "0x10KB",
+		"9223372036854776KB", "8589934592GiB", "99999999999999999999KB",
+	} {
+		_, err := Parse([]byte(okPush + "max_body = \"" + text + "\""))
+		s.ErrorContains(err, "is not a size", "%q", text)
+	}
+	// Only a string is a size: a bare number would be bytes, unchecked.
+	for _, value := range []string{"100", "-1", "0", "1.5", "true", "[]"} {
+		r, err := Parse([]byte(okPush + "max_body = " + value))
+		s.Error(err, "max_body = %s gave %+v", value, r)
+	}
+}
+
+func (s *RunfileTestSuite) TestPushErrors() {
+	for _, c := range []struct{ name, src, want string }{
+		{"url", okPush + "url = \"https://h\"", "[port.f]: url: a push port has none"},
+		{"refresh", okPush + "refresh = \"5m\"", "[port.f]: refresh: a push port has none"},
+		{"timeout", okPush + "timeout = \"5s\"", "[port.f]: timeout: a push port has none"},
+		{"no auth", "[port.f]\nadapter = \"push\"", "[port.f]: auth is missing; writers must present a token"},
+		{"empty auth", "[port.f]\nadapter = \"push\"\nauth = {}", "[port.f]: auth: write { bearer"},
+		{"token for a name", "[port.f]\nadapter = \"push\"\nauth = { bearer = { env = \"sk-hunter2.x\" } }", "[port.f]: auth: write { bearer"},
+		{"path on a push bind", okPush + "[bind.b]\nport = \"f\"\npath = \"/x\"\ndata = [\"a/x\"]", "[bind.b]: path: a bind on a push port has none"},
+		{"no data", okPush + "[bind.b]\nport = \"f\"", "[bind.b]: data is missing"},
+		{"max_body on https", okPort + "max_body = \"1MB\"", "[port.p]: max_body: only a push port has one"},
+		{"fed by both", okPush + okPort + okBind + "[bind.c]\nport = \"f\"\ndata = [\"a/x\"]", "is already fed by"},
+		{"key in another case", okPush + "Max_Body = \"1MB\"", `unknown key "Max_Body"`},
+	} {
+		s.Run(c.name, func() {
+			_, err := Parse([]byte(c.src))
+			s.Require().ErrorContains(err, c.want)
+			s.NotContains(err.Error(), "hunter2")
+		})
+	}
 }
