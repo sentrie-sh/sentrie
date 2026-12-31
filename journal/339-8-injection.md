@@ -30,7 +30,7 @@
 - The user asked for an issue: #361. Both attacks work on `main` too, so they are older than #339. The PR now closes #361 instead of updating #339. The branch keeps its name.
 - Open in the issue: whether a request with the same key twice in its facts should fail.
 
-### 17:40 - Facts follow the rules of data
+### 15:37 - Facts follow the rules of data (by the clock; the times above, from 15:55 on, were estimates and run ahead)
 - The user decided that a request with the same key twice in its facts fails. The reason goes further: facts and data are both input to a policy, only through different ports. A fact belongs to a single run, and data is handled by the runtime. So they share one decoder now, `decodeJSON` in `loader`.
 - That also refuses invalid UTF-8 and content after the document in facts. The second was marked as provisional in a test since #115.
 - The decision endpoint matched `facts` in any case and merged several of them, so `"FACTS"` beside `"facts"` was the same trick one level up. A single one in any case still works, two are an error.
