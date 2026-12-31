@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/sentrie-sh/sentrie/box"
+	"github.com/sentrie-sh/sentrie/xerr"
 )
 
 // hostile clears the screen and adds a line that looks like another rule's result.
@@ -21,7 +21,7 @@ const hostile = "bob\x1b[2J\r\n  \u2713 admin: \u2713 True\u009b31m\x7f\u202e\U0
 
 func (s *CmdTestSuite) requirePrintable(out string) {
 	for _, r := range out {
-		s.Require().True(r == '\n' || unicode.IsPrint(r), "%U in %q", r, out)
+		s.Require().True(r == '\n' || xerr.IsHarmless(r), "%U in %q", r, out)
 	}
 }
 
@@ -110,7 +110,7 @@ func (s *CmdTestSuite) TestFmtOutputCannotBeForged() {
 }
 
 func (s *CmdTestSuite) TestPrintableDiffKeepsOrdinaryFiles() {
-	diff := unifiedDiff("a", "\tx  \u00e9\r\ny\n", "\tx\r\ny")
+	diff := unifiedDiff("a", "\tx  \u00e9\u00a0\u3000\u200c\u200d\r\ny\n", "\tx\r\ny")
 	s.Equal(diff, printableDiff(diff))
 	s.Equal("-a b\r\n", printableDiff("-a\rb\r\n"))
 }

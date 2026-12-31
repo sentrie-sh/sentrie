@@ -22,3 +22,6 @@
 - `fmt` printed file names and source as they are, and a pack can bring both. Fixed. Its diff keeps tabs and CRLF, so that it still applies to ordinary files.
 - Four parts of the fix had no test that fails without them. Added.
 - A careless merge can also overwrite methods that `Object.prototype` already has. That makes calls fail, and grants nothing by itself. Left as is and named in the PR.
+
+### 16:50 - Characters that only look dangerous
+- `unicode.IsPrint` refuses the no-break and the CJK space and the two joiners that Persian and emoji use. A diff with one of them no longer applied. `xerr.IsHarmless` accepts them, for all output.

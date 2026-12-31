@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"strings"
-	"unicode"
 	"unicode/utf16"
 
 	"github.com/sentrie-sh/sentrie/xerr"
@@ -63,7 +62,7 @@ func (j jsonWriter) Write(p []byte) (int, error) {
 	var out bytes.Buffer
 	for _, r := range string(p) {
 		switch {
-		case r < 0x7f || unicode.IsPrint(r): // JSON itself escapes those below 0x20
+		case r < 0x7f || xerr.IsHarmless(r): // JSON itself escapes those below 0x20
 			out.WriteRune(r)
 		case r > 0xffff:
 			high, low := utf16.EncodeRune(r)

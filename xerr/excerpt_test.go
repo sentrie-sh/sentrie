@@ -19,6 +19,8 @@ func TestExcerpt(t *testing.T) {
 		{"012345678901234\u00e9", "012345678901234... (cut)"}, // the cut falls inside a rune
 		{"a\x1b[2J\r\nb\tc\u202ed", "a [2J  b c d"},
 		{"a\xffb", "a\uFFFDb"},
+		{"a\u00a0b\u3000c\u200cd\u200de", "a\u00a0b\u3000c\u200cd\u200de"},
+		{"a\u2028b\u200fc\u2066d", "a b c d"},
 	} {
 		assert.Equal(t, tc.want, Excerpt(tc.text, 16), "%q", tc.text)
 	}
