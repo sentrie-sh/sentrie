@@ -16,9 +16,9 @@ Installs the globals available to every module before any JavaScript runs. Curre
 | Source (Subject) | Relationship (Predicate) | Target (Object) | Context / Data Payload Flow |
 | :--- | :--- | :--- | :--- |
 | `runtime.js.stdlib` | `READS_FROM` | [[infra.os_environment]] | `os.Environ()` supplies the candidate variables. |
-| `runtime.js.stdlib` | `CALLS` | [[pack]] | `PackFile.Permissions.CheckEnvAccess(key)` decides each variable individually. |
+| `runtime.js.stdlib` | `CALLS` | [[pack]] | `PackFile.Permissions.CheckEnvAccess(key)` decides each variable individually, together with the grant. |
 | `runtime.js.stdlib` | `MUTATES` | [[runtime.js.alias_runtime]] | Sets the `env` global on the VM. |
-| `runtime.js.stdlib` | `READS_FROM` | [[capabilities]] | The registry's grant decides whether the deterministic `Date`/`Math.random` shims are installed. |
+| `runtime.js.stdlib` | `READS_FROM` | [[capabilities]] | `AllowsEnv` filters the environment variables, and the registry's grant decides whether the deterministic `Date`/`Math.random` shims are installed. |
 | [[runtime.modules]] | `CALLS` | `runtime.js.stdlib` | Invoked once per VM, before `Require`. |
 
 ## 3. Interface Contracts & Public Surface
@@ -34,7 +34,7 @@ Installs the globals available to every module before any JavaScript runs. Curre
   - **Exceptions:** Propagated from goja.
 
 - **Signature:** `(*AliasRuntime).setupEnvStdLib(_ context.Context, pack *pack.PackFile) -> error`
-  - **Behavior:** Walks `os.Environ()`, splits each entry on the first `=`, skips malformed entries, and copies a variable into the `env` object **only** when `pack.Permissions.CheckEnvAccess(key)` returns true. Sets `env` on the VM regardless of how many variables survived.
+  - **Behavior:** Walks `os.Environ()`, splits each entry on the first `=`, skips malformed entries, and copies a variable into the `env` object **only** when `pack.Permissions.CheckEnvAccess(key)` and the operator's grant (`AllowsEnv`) both allow it. Sets `env` on the VM regardless of how many variables survived.
   - **Side Effects:** Creates and installs the `env` object.
   - **Exceptions:** Propagated from `Set`.
 
@@ -42,7 +42,7 @@ Installs the globals available to every module before any JavaScript runs. Curre
 - **Statefulness:** Runs once per VM. The `env` object is a **snapshot** taken at setup; later changes to the process environment are not visible to already-initialised VMs.
 - **Performance/Scale Notes:** O(environment size) per VM, with one permission check per variable. Negligible in absolute terms, but it is paid on every VM creation and therefore on every module call.
 - **Dependencies Risk:**
-  - **A nil pack or nil permissions block exposes nothing.** The guard is `pack != nil && pack.Permissions != nil && CheckEnvAccess(key)`, so the default is an empty `env` object rather than the full environment. That is the correct fail-closed direction, and it is worth preserving deliberately - inverting this condition would leak the entire host environment, including credentials, to pack-supplied JavaScript.
+  - **A nil pack or nil permissions block exposes nothing.** The guard is `pack != nil && pack.Permissions != nil && CheckEnvAccess(key) && AllowsEnv(key)`, so the default is an empty `env` object rather than the full environment. That is the correct fail-closed direction, and it is worth preserving deliberately - inverting this condition would leak the entire host environment, including credentials, to pack-supplied JavaScript.
   - **`env` is always installed, even when empty.** Module code cannot distinguish "no permissions configured" from "permitted but unset", since both yield `undefined` on lookup.
   - **Deterministic shims reseed per call, not per draw.** Two calls to the same module function in one execution see the same `Math.random` sequence, and before the first call (module top-level code at load) the clock reads 0. Both are deterministic by design. Only `Date` and `Math.random` are covered: any future host clock or random source must be shimmed here too.
   - **`env` is the only host-state global.** The sandbox's strength rests on that fact, and nothing structurally prevents a future addition here from widening it - there is no allowlist or review gate on what `SetupStdLib` may install.

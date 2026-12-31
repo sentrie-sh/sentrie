@@ -59,7 +59,7 @@ func (s *MainTestSuite) TestNonSemverBuildVersionWarnsAndLoads() {
 
 	for _, args := range [][]string{
 		{"validate", "--pack-location", dir},
-		{"exec", "com/ex/pol/ok", "--pack-location", dir},
+		{"exec", "com/ex/pol/ok", "--pack-location", dir, "--dev-capabilities"},
 	} {
 		var stdout, stderr bytes.Buffer
 		run := exec.CommandContext(t.Context(), bin, args...)

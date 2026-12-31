@@ -9,7 +9,7 @@ tags: configuration, environment, conventions, cross-cutting
 # Node: Constants (Global Conventions & Environment Keys)
 
 ## 1. Architectural Role & Intent
-`constants` is a zero-dependency leaf package holding the process-wide literals that would otherwise be duplicated as magic strings: the application name, the policy and pack file extensions that drive filesystem discovery, the environment-variable names that control logging, and reserved runtime context keys. It exists so that the filesystem loader, the CLI, the logger bootstrap, and the JS runtime all agree on the same identifiers without importing each other.
+`constants` is a zero-dependency leaf package holding the process-wide literals that would otherwise be duplicated as magic strings: the application name, the policy and pack file extensions that drive filesystem discovery, the environment-variable names that control logging and name the runfile, and reserved runtime context keys. It exists so that the filesystem loader, the CLI, the logger bootstrap, and the JS runtime all agree on the same identifiers without importing each other.
 
 ## 2. Graph Edges (Strict Relational Data)
 
@@ -17,6 +17,7 @@ tags: configuration, environment, conventions, cross-cutting
 | :--- | :--- | :--- | :--- |
 | [[main]] | `DEPENDS_ON` | [[constants]] | Reads `EnvDebug` and `EnvLogLevel` to configure the `slog` JSON handler at startup. |
 | [[loader]] | `LAYERED_ON` | [[constants]] | Uses `PackFileExtension` and `PolicyFileExtension` to discover pack manifests and policy sources on disk. |
+| [[cmd]] | `DEPENDS_ON` | [[constants]] | Reads `EnvRun` to find the runfile when `--run` is absent. |
 | [[runtime.js]] | `LAYERED_ON` | [[constants]] | JS `time` builtins read the injected execution start time to keep clock reads deterministic within one evaluation. |
 
 ## 3. Interface Contracts & Public Surface
@@ -44,6 +45,11 @@ tags: configuration, environment, conventions, cross-cutting
 - **Signature:** `EnvDebug = "SENTRIE_DEBUG"`
   - **Behavior:** Presence-only flag (the value is irrelevant). When set it forces log level to `DEBUG` and adds `args`/`executable` attributes to every log record.
   - **Side Effects:** Causes [[main]] to **write** `EnvLogLevel` back into the process environment.
+  - **Exceptions:** None.
+
+- **Signature:** `EnvRun = "SENTRIE_RUN"`
+  - **Behavior:** Path of the runfile when `--run` does not name one. An empty value counts as unset.
+  - **Side Effects:** Read by [[cmd]] when a command starts.
   - **Exceptions:** None.
 
 ## 4. Operational Context & Gotchas

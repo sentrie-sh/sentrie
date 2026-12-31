@@ -47,7 +47,7 @@ func (s *CmdTestSuite) TestExecCmdRunsPackBehindSymlinkWithNestedRequires() {
 
 	for _, loc := range []string{link, real} {
 		out := s.captureStdout(func() {
-			s.Require().NoError(runExecCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", loc}))
+			s.Require().NoError(runExecDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", loc}))
 		})
 		s.Contains(out, "true", loc)
 	}
@@ -66,7 +66,7 @@ func (s *CmdTestSuite) TestExecCmdRefusesModuleLinkedOutsideSymlinkedPack() {
 		link, real := s.symlinkedPack(policy)
 		s.Require().NoError(os.Symlink(filepath.Join(outside, "secret.ts"), filepath.Join(real, "helper.ts")))
 
-		err := runExecCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", link})
+		err := runExecDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", link})
 		s.Require().Error(err, spec)
 		s.Contains(err.Error(), "outside the packroot", spec)
 	}

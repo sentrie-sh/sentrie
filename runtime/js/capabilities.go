@@ -23,6 +23,14 @@ func (r *Registry) SetCapabilities(grant *capabilities.Capabilities) {
 	r.grant = grant
 }
 
+// grant returns the registry's grant, tolerating a runtime without a registry.
+func (ar *AliasRuntime) grant() *capabilities.Capabilities {
+	if ar.Reg == nil {
+		return nil
+	}
+	return ar.Reg.grant
+}
+
 // checkGrant is the runtime half of index.CheckCapabilities for modules.
 func (r *Registry) checkGrant(key string, builtin bool) error {
 	if builtin {

@@ -45,7 +45,7 @@ func benchLines(out string) []string {
 func (s *CmdTestSuite) runBenchOutput(args ...string) (string, error) {
 	var runErr error
 	out := s.captureStdout(func() {
-		runErr = runBenchCLI(s.T().Context(), args)
+		runErr = runBenchDevCLI(s.T().Context(), args)
 	})
 	return out, runErr
 }

@@ -53,7 +53,8 @@ func addExecCmd(cli *cling.CLI) {
 				AsFlag(),
 			).
 			WithFlag(evalTimeoutFlag()).
-			WithFlag(capabilitiesFlag()).
+			WithFlag(runFlag()).
+			WithFlag(devCapabilitiesFlag()).
 			WithFlag(skipEngineCheckFlag()),
 	)
 }
@@ -65,13 +66,17 @@ type execCmdArgs struct {
 	FactFile        string `cling-name:"fact-file"`
 	Output          string `cling-name:"output"`
 	EvalTimeout     string `cling-name:"eval-timeout"`
-	Capabilities    string `cling-name:"capabilities"`
+	Run             string `cling-name:"run"`
+	DevCapabilities bool   `cling-name:"dev-capabilities"`
 	SkipEngineCheck bool   `cling-name:"skip-engine-check"`
 }
 
 func execCmd(ctx context.Context, args []string) error {
 	input := execCmdArgs{}
 	if err := cling.Hydrate(ctx, args, &input); err != nil {
+		return err
+	}
+	if err := checkGrantFlags(args); err != nil {
 		return err
 	}
 
@@ -129,7 +134,11 @@ func execCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	exec, err := newGrantedExecutor(ctx, idx, input.Capabilities, runtime.WithEvalTimeout(evalTimeout))
+	grant, err := resolveGrant(input.Run, input.DevCapabilities, os.Stderr)
+	if err != nil {
+		return err
+	}
+	exec, err := newGrantedExecutor(ctx, os.Stderr, idx, grant, runtime.WithEvalTimeout(evalTimeout))
 	if err != nil {
 		return err
 	}

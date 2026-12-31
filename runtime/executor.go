@@ -269,7 +269,7 @@ func (e *executorImpl) ExecPolicy(ctx context.Context, namespace, policy string,
 		}
 		wg.Go(func() {
 			report := func(output *ExecutorOutput, err error) {
-				output = withRuleError(output, namespace, policy, ruleName, annotate(err))
+				output = e.markDevCapabilities(withRuleError(output, namespace, policy, ruleName, annotate(err)))
 				theLock.Lock()
 				defer theLock.Unlock()
 				if output.Error != nil {
@@ -309,7 +309,29 @@ func (e *executorImpl) ExecPolicy(ctx context.Context, namespace, policy string,
 // to the error itself (#143).
 func (e *executorImpl) ExecRule(ctx context.Context, namespace, policy, rule string, injectedFacts map[string]any) (*ExecutorOutput, error) {
 	output, err := e.execRuleFrom(ctx, namespace, policy, rule, injectedFacts, nil)
-	return withRuleError(output, namespace, policy, rule, err), err
+	return e.markDevCapabilities(withRuleError(output, namespace, policy, rule, err)), err
+}
+
+// markDevCapabilities marks the trace of a reported decision made under
+// --dev-capabilities, so that it cannot pass for one made under a real grant
+// (#339). A rule that failed before it began evaluating has no trace, and gets
+// a root node that carries the mark and the rule's error.
+func (e *executorImpl) markDevCapabilities(output *ExecutorOutput) *ExecutorOutput {
+	if e.capabilities == nil || !e.capabilities.Unrestricted {
+		return output
+	}
+	if output.RuleNode == nil {
+		output.RuleNode = &trace.Node{Kind: "rule_statement", Op: "rule-outcome", Meta: map[string]any{
+			"namespace": output.Namespace,
+			"policy":    output.PolicyName,
+			"rule":      output.RuleName,
+		}}
+		if output.Error != nil {
+			output.RuleNode.SetErr(output.Error)
+		}
+	}
+	output.RuleNode.Meta["dev_capabilities"] = true
+	return output
 }
 
 // execRuleFrom is ExecRule for a rule evaluated on behalf of caller, an

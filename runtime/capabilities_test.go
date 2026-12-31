@@ -17,17 +17,11 @@ import (
 	"github.com/sentrie-sh/sentrie/xerr"
 )
 
-func (s *RuntimeTestSuite) mustGrant(src string) *capabilities.Capabilities {
-	c, err := capabilities.Parse([]byte(src))
-	s.Require().NoError(err)
-	return c
-}
-
 // The builtin gate runs at dispatch even when the static check was skipped.
 func (s *RuntimeTestSuite) TestGetTargetRefusesUngrantedBuiltin() {
 	ctx := s.T().Context()
 	p := newEvalTestPolicy()
-	exec := &executorImpl{capabilities: s.mustGrant(`{"version": 1, "builtins": ["count"]}`)}
+	exec := &executorImpl{capabilities: &capabilities.Capabilities{Builtins: []string{"count"}}}
 	ec := NewExecutionContext(p, exec)
 
 	call := ast.NewCallExpression(ast.NewIdentifier("now", stubRange()), nil, false, nil, stubRange())
@@ -56,13 +50,13 @@ policy pol {
 	idx := s.mustBuildDeriveIndex(ctx, deriveTestProgram{name: "caps.sentrie", src: src})
 	s.Require().NoError(idx.Validate(ctx))
 
-	denied, err := NewExecutor(idx, WithCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/hash"]}`)))
+	denied, err := NewExecutor(idx, WithCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/hash"}}))
 	s.Require().NoError(err)
 	_, err = denied.ExecRule(ctx, "com/ex", "pol", "ok", nil)
 	s.Require().Error(err)
 	s.True(errors.Is(err, xerr.ErrNotGranted))
 
-	granted, err := NewExecutor(idx, WithCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/uuid"]}`)))
+	granted, err := NewExecutor(idx, WithCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/uuid"}}))
 	s.Require().NoError(err)
 	out, err := granted.ExecRule(ctx, "com/ex", "pol", "ok", nil)
 	s.Require().NoError(err)
@@ -90,7 +84,7 @@ policy pol {
 	s.Require().NoError(idx.AddProgram(ctx, prog))
 	s.Require().NoError(idx.Validate(ctx))
 
-	grant := s.mustGrant(`{"version": 1, "modules": [], "local_modules": true}`)
+	grant := &capabilities.Capabilities{Modules: []string{}, LocalModules: true}
 	s.Require().NoError(idx.CheckCapabilities(ctx, grant), "the index cannot see require() in TypeScript")
 
 	exec, err := NewExecutor(idx, WithCapabilities(grant))
@@ -107,6 +101,85 @@ policy pol {
 	open, err := NewExecutor(idx)
 	s.Require().NoError(err)
 	s.NoError(CheckModuleGrants(open))
+}
+
+// Under --dev-capabilities every rule a whole-policy run reports carries the
+// mark on its root trace node: one that decides, one that fails and one whose
+// decision is imported (#339).
+func (s *RuntimeTestSuite) TestDevCapabilitiesMarkEveryReportedRule() {
+	files := map[string]string{
+		"policy.sentrie": `namespace com/ex
+policy pol {
+  rule passes = { yield true }
+  rule fails = { yield 1 / 0 }
+  rule imported = import decision ok from com/ex/other
+  export decision of passes
+  export decision of fails
+  export decision of imported
+}
+policy other {
+  rule ok = { yield true }
+  export decision of ok
+}
+`,
+	}
+	for name, c := range map[string]struct {
+		grant *capabilities.Capabilities
+		mark  any
+	}{
+		"dev capabilities": {&capabilities.Capabilities{Unrestricted: true}, true},
+		"a real grant":     {&capabilities.Capabilities{}, nil},
+	} {
+		s.Run(name, func() {
+			exec := s.newTempPackExecutor(files, WithCapabilities(c.grant))
+			outputs, err := exec.ExecPolicy(s.T().Context(), "com/ex", "pol", nil)
+			s.Require().Error(err)
+			s.Require().Len(outputs, 3)
+			for _, out := range outputs {
+				s.Equal(out.RuleName == "fails", out.Error != nil, out.RuleName)
+				s.Require().NotNil(out.RuleNode, out.RuleName)
+				s.Equal(c.mark, out.RuleNode.Meta["dev_capabilities"], out.RuleName)
+			}
+		})
+	}
+}
+
+// A rule that fails before it begins evaluating, here because its module
+// throws at load, still reports the mark under --dev-capabilities, on a root
+// node that carries the error. Under a real grant it has no trace (#339).
+func (s *RuntimeTestSuite) TestDevCapabilitiesMarkRulesThatFailBeforeEvaluating() {
+	files := map[string]string{
+		"boom.ts": `export const x = 1; throw new Error("boom");`,
+		"policy.sentrie": `namespace com/ex
+policy pol {
+  use { x } from "./boom" as boom
+  rule ok = { yield true }
+  export decision of ok
+}
+`,
+	}
+	ctx := s.T().Context()
+	for name, grant := range map[string]*capabilities.Capabilities{
+		"dev capabilities": {Unrestricted: true},
+		"a real grant":     {LocalModules: true},
+	} {
+		exec := s.newTempPackExecutor(files, WithCapabilities(grant))
+		one, err := exec.ExecRule(ctx, "com/ex", "pol", "ok", nil)
+		s.Require().ErrorContains(err, "boom", name)
+		all, err := exec.ExecPolicy(ctx, "com/ex", "pol", nil)
+		s.Require().ErrorContains(err, "boom", name)
+		s.Require().Len(all, 1, name)
+
+		for _, out := range []*ExecutorOutput{one, all[0]} {
+			if !grant.Unrestricted {
+				s.Nil(out.RuleNode, name)
+				continue
+			}
+			s.Require().NotNil(out.RuleNode, name)
+			s.Equal(true, out.RuleNode.Meta["dev_capabilities"], name)
+			s.Contains(out.RuleNode.Err, "boom", name)
+		}
+	}
 }
 
 // With deterministic_js, Date.now inside module code reads the same pinned
@@ -126,7 +199,7 @@ policy pol {
   export decision of ok
 }
 `,
-	}, WithCapabilities(s.mustGrant(`{"version": 1, "deterministic_js": true}`)))
+	}, WithCapabilities(&capabilities.Capabilities{Unrestricted: true, Deterministic: true}))
 	out, err := exec.ExecRule(s.T().Context(), "com/ex", "pol", "ok", nil)
 	s.Require().NoError(err)
 	s.Equal(trinary.True, out.Decision.State)

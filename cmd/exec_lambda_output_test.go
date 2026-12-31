@@ -22,7 +22,7 @@ func (s *CmdTestSuite) TestExecJSONEncodesNestedLambda() {
 	dir := s.writeTestPack(lambdaOutputCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/lam/pol/nested", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/lam/pol/nested", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().NoError(err, out)
 	var got []struct {
@@ -40,7 +40,7 @@ func (s *CmdTestSuite) TestExecJSONEncodesLambdaInTrace() {
 	dir := s.writeTestPack(lambdaOutputCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/lam/pol/filtered", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/lam/pol/filtered", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().NoError(err, out)
 	s.True(json.Valid([]byte(out)), "exec output is not valid JSON")
@@ -52,7 +52,7 @@ func (s *CmdTestSuite) TestExecWholeValueLambdaIsRuleError() {
 	dir := s.writeTestPack(lambdaOutputCmdPolicy)
 	var err error
 	s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/lam/pol/whole", "--pack-location", dir, "--output", "json"})
+		err = runExecDevCLI(s.T().Context(), []string{"com/lam/pol/whole", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "com/lam/pol/whole")

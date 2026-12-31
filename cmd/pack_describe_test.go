@@ -332,7 +332,7 @@ func (s *CmdTestSuite) TestPackDescribeOrdersDataReads() {
 // A source path that cannot be made relative to the pack root is an error, not
 // a machine-local path in the document.
 func (s *CmdTestSuite) TestPackDescribeRejectsASourceOutsideThePackRoot() {
-	idx, err := validatePack(s.T().Context(), io.Discard, describeFixture, "", false)
+	idx, err := validatePack(s.T().Context(), io.Discard, describeFixture, nil, false)
 	s.Require().NoError(err)
 	idx.Pack.Location = "not/absolute"
 	_, err = describePack(idx)

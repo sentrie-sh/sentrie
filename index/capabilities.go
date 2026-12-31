@@ -18,9 +18,9 @@ import (
 )
 
 // CheckCapabilities reports every builtin call and every `use` statement in
-// the index that the operator's capabilities file does not grant, each as an
-// xerr.CapabilityError anchored at the offending span. A nil grant allows
-// everything. Run it after Validate, at load time.
+// the index that the operator's runfile does not grant, each as an
+// xerr.CapabilityError anchored at the offending span. A nil grant checks
+// nothing. Run it after Validate, at load time.
 //
 // The runtime repeats both checks: builtin dispatch in runtime/eval_call.go
 // and module resolution in runtime/js (which also covers require() inside

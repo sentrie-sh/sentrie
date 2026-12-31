@@ -59,7 +59,7 @@ The top-level driver: it owns the index, the JS registry, the loaded modules, an
   - **Exceptions:** Always nil today.
 
 - **Signature:** `WithCapabilities(grant *capabilities.Capabilities) -> NewExecutorOption` (in `runtime/capabilities.go`)
-  - **Behavior:** Stores the operator's grant ([[capabilities]]) for the builtin gate in [[runtime.eval_call]] and calls `jsRegistry.SetCapabilities`, so `bindUses` and every `require()` are held to it. These are the runtime halves of `index.CheckCapabilities`, which callers run at load time. A nil grant allows everything.
+  - **Behavior:** Stores the operator's grant ([[capabilities]]) for the builtin gate in [[runtime.eval_call]] and calls `jsRegistry.SetCapabilities`, so `bindUses` and every `require()` are held to it. These are the runtime halves of `index.CheckCapabilities`, which callers run at load time. A nil grant allows everything. Under a grant with `Unrestricted` set, `markDevCapabilities`, called where `ExecRule` and `ExecPolicy` report an output, puts `dev_capabilities: true` in the `Meta` of every reported rule's root trace node, adding a root when the rule failed before it had one, so the decision cannot pass for a production one ([#339](https://github.com/sentrie-sh/sentrie/issues/339)).
   - **Side Effects:** Mutates the executor and its registry during construction.
   - **Exceptions:** None at construction; denials surface from `ExecRule` wrapping `xerr.ErrNotGranted` (goja's exception wrapping preserves it).
 

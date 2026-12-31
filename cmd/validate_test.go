@@ -79,12 +79,12 @@ func (s *CmdTestSuite) TestValidatePackFailsWhenAWarningCannotBeWritten() {
 		"nondeterminism": s.writeTestPack(nondeterministicPolicy),
 	} {
 		s.Run(name, func() {
-			_, err := validatePack(s.T().Context(), io.Discard, dir, "", false)
+			_, err := validatePack(s.T().Context(), io.Discard, dir, nil, false)
 			s.Require().NoError(err)
 			closed := errors.New("stderr is closed")
 			r, w := io.Pipe()
 			s.Require().NoError(r.CloseWithError(closed))
-			idx, err := validatePack(s.T().Context(), w, dir, "", false)
+			idx, err := validatePack(s.T().Context(), w, dir, nil, false)
 			s.ErrorIs(err, closed)
 			s.Nil(idx)
 		})

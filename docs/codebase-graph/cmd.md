@@ -21,7 +21,9 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
 | `cmd` | `CALLS` | [[format]] | `fmt` runs `format.Source` on each `.sentrie` file it finds. |
 | `cmd` | `CALLS` | [[cmd.pack_describe]] | `pack describe` hands it the validated index and prints the document it returns. |
 | `cmd` | `READS_FROM` | [[runtime.js.registry]] | `validate` passes `js.IsNondeterministicExport` to the index's warning pass. |
-| `cmd` | `CALLS` | [[capabilities]] | `exec`, `serve`, `validate` and `bench` load `--capabilities`, run `index.CheckCapabilities`, and pass `runtime.WithCapabilities` to the executor. |
+| `cmd` | `CALLS` | [[runfile]] | `exec`, `serve`, `bench` and `validate` load the runfile named by `--run` or `SENTRIE_RUN`. |
+| `cmd` | `CALLS` | [[capabilities]] | `newGrantedExecutor` runs `index.CheckCapabilities` and passes `runtime.WithCapabilities` to the executor. |
+| `cmd` | `DEPENDS_ON` | [[constants]] | `EnvRun` names the runfile variable. |
 | `cmd` | `CALLS` | [[runtime.executor]] | `NewExecutor`, then `ExecPolicy` / `ExecRule`; `bench` calls them in a timed loop. |
 | `cmd` | `CALLS` | [[api.http]] | `serve` constructs and drives the HTTP API. |
 | `cmd` | `LAYERED_ON` | [[pack]] | `init` constructs and TOML-encodes a new pack manifest. |
@@ -39,18 +41,18 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **Side Effects:** Whatever the command does.
   - **Exceptions:** **Panics** on a nil CLI - a deliberate programmer-error assertion.
 
-- **Signature:** `--capabilities <path>` on `serve`, `exec` and `validate`
-  - **Behavior:** Loads the operator's grant ([[capabilities]]) after `Validate`, fails with span-anchored `xerr.CapabilityError`s when the pack uses anything outside it, and hands the grant to the executor for the runtime gates. Empty (the default) grants everything. Shared through `capabilitiesFlag` and `newGrantedExecutor` in `cmd/capabilities.go`, which loads the grant, runs `index.CheckCapabilities`, builds the executor with `runtime.WithCapabilities`, and runs `runtime.CheckModuleGrants` so `require()` in pack TypeScript is checked before serving.
-  - **Side Effects:** Reads the file.
-  - **Exceptions:** Capabilities parse errors; joined capability denials.
+- **Signature:** `--run <file>` on `serve`, `exec`, `bench` and `validate`; `--dev-capabilities` on `serve`, `exec` and `bench` ([#339](https://github.com/sentrie-sh/sentrie/issues/339))
+  - **Behavior:** `checkGrantFlags` (`cmd/run.go`) first rejects a repeated flag, of which cling would keep the first, and an empty `--run`. `loadRunfile` loads the [[runfile]] named by the flag, else by `SENTRIE_RUN`, else none; it never looks for one. `resolveGrant` turns it into the grant for a command that evaluates a pack and never returns nil: without a runfile nothing is granted. `--dev-capabilities` sets `Unrestricted` on that grant and prints a warning; the runfile must still load, and its `deterministic_js` still applies. `newGrantedExecutor` runs `index.CheckCapabilities`, warns for each `[permissions] env` name the grant leaves out, builds the executor with `runtime.WithCapabilities`, and runs `runtime.CheckModuleGrants`, so `require()` in pack TypeScript is checked before serving. `validate` passes a nil grant without a runfile, and `pack describe` always does, so neither checks one.
+  - **Side Effects:** Reads the file and `SENTRIE_RUN`; writes warnings to stderr.
+  - **Exceptions:** A repeated flag or an empty `--run`; runfile errors; joined capability denials (`xerr.ErrNotGranted`), followed by a line saying how to grant them.
 
 - **Signature:** `--skip-engine-check` on `serve`, `exec`, `validate` and `bench` ([#157](https://github.com/sentrie-sh/sentrie/issues/157))
   - **Behavior:** After `LoadPack`, `checkEngine` (`cmd/engine.go`) compares the pack's `[engine] sentrie` constraint with the running binary's version, which `main` hands over with `SetEngineVersion`. Comparison is strict semver: a prerelease sorts before its release, so `0.0.5-rc1` does not satisfy `>=0.0.5` but does satisfy `>=0.0.4` (the constraint is copied with `IncludePrerelease` set, because Masterminds otherwise drops prereleases). A mismatch is an error naming the constraint and the binary version, under `validate` too. A dev or unversioned binary, one whose version is not semver, and one built from source (a Go pseudo-version, with or without a reachable tag, or a `+dirty` stamp) pass with a `warning:` line on stderr. A pack with no `[engine]` table passes silently. The flag skips the check.
   - **Side Effects:** Writes the warning to stderr.
   - **Exceptions:** The constraint mismatch error.
 
-- **Signature:** `validatePack(ctx, stderr, location, capabilitiesPath, skipEngineCheck) -> (*index.Index, error)`
-  - **Behavior:** The whole `validate` pipeline: load, engine check, index, `Validate`, then `newGrantedExecutor`, which also checks each `[data]` value against its declared types. `validate` and `pack describe` both call it, so a pack that one rejects the other rejects too. With an empty `capabilitiesPath` no TypeScript is compiled.
+- **Signature:** `validatePack(ctx, stderr, location, grant, skipEngineCheck) -> (*index.Index, error)`
+  - **Behavior:** The whole `validate` pipeline: load, engine check, index, `Validate`, then `newGrantedExecutor`, which also checks each `[data]` value against its declared types. `validate` and `pack describe` both call it, so a pack that one rejects the other rejects too. With a nil `grant` no use is checked and no TypeScript is compiled.
   - **Side Effects:** Reads the pack; writes warnings to `stderr`.
   - **Exceptions:** The first failing check.
 
@@ -77,12 +79,12 @@ Defines the user-facing commands (`serve`, `init`, `exec`, `validate`, `fmt`, `b
   - **`--eval-timeout`:** a Go duration string (cling has no duration input), parsed by `parseEvalTimeout`; `0` disables the deadline and negative values are rejected. `serve` passes it to both the executor and `api.WithRequestTimeout`; the API then hands each request its own deadline, which replaces the executor's, so there is one deadline per request.
   - **Exceptions:** File read errors; JSON decode errors; evaluation errors.
 
-- **Signature:** `sentrie bench <target> [--pack-location .] [--facts '{}'] [--fact-file path] [--benchtime 1s|Nx] [--count 1] [--eval-timeout 10s] [--capabilities path] [--skip-engine-check]` ([#174](https://github.com/sentrie-sh/sentrie/issues/174))
+- **Signature:** `sentrie bench <target> [--pack-location .] [--facts '{}'] [--fact-file path] [--benchtime 1s|Nx] [--count 1] [--eval-timeout 10s] [--run file] [--dev-capabilities] [--skip-engine-check]` ([#174](https://github.com/sentrie-sh/sentrie/issues/174))
   - **Behavior:** Loads the pack, checks its `[engine]` constraint (`checkEngine`, as `exec` does), indexes, validates and builds the executor once (`loadBenchIndex`, `newGrantedExecutor`), resolves `target` as `exec` resolves its rule (a rule, or a whole policy when the rule segment is empty), runs one untimed evaluation (warm-up, and the check that the target exists and evaluates), then prints `os:` and `arch:` configuration lines and one Go benchmark line per `--count` run: `BenchmarkExec/<target>[-GOMAXPROCS] N X ns/op Y B/op Z allocs/op`, so `benchstat` accepts it. `--benchtime` means what it does for `go test`: a positive duration grows the iteration count until a run lasts that long (the last run is reported), `Nx` runs exactly N evaluations. `--count` and `--benchtime` take the double-dash form like every other flag here. `bench` has its own loop (`runBench`, `runN`) rather than `testing.Benchmark`, so it touches no global test flags; B/op and allocs/op are `runtime.MemStats` `TotalAlloc` and `Mallocs` deltas over the timed run, divided by N.
   - **Side Effects:** Full evaluations; writes to stdout; closes the executor on return.
-  - **Exceptions:** Unknown target; a target that fails to evaluate (for example a required fact missing); invalid `--benchtime`, `--count`, `--facts` or `--eval-timeout`; pack, engine constraint, fact-file and capabilities errors. The exit status is non-zero. A failure in the warm-up evaluation prints no result line; a failure in a later `--count` run stops after the lines already printed.
+  - **Exceptions:** Unknown target; a target that fails to evaluate (for example a required fact missing); invalid `--benchtime`, `--count`, `--facts` or `--eval-timeout`; pack, engine constraint, fact-file, runfile and capabilities errors. The exit status is non-zero. A failure in the warm-up evaluation prints no result line; a failure in a later `--count` run stops after the lines already printed.
 
-- **Signature:** `sentrie validate [--pack-location .] [--capabilities <path>]`
+- **Signature:** `sentrie validate [--pack-location .] [--run <file>]`
   - **Behavior:** Takes no positional argument: a non-flag word is an error (`validate takes no arguments`), a single-dash word such as `-x` is an error (`validate: unknown flag`), and `--facts` is no longer a flag, so cling rejects it ([#155](https://github.com/sentrie-sh/sentrie/issues/155)). Runs the pipeline, constructs an executor and closes it, returning any error. Success means the pack parses, indexes, validates, and can be loaded. It then prints one `warning: <span>: <message>` line to stderr per use of a nondeterministic builtin or builtin-module export (`index.NondeterminismWarnings` with `js.IsNondeterministicExport`); warnings never fail validation.
   - **Side Effects:** None beyond reading files.
   - **Exceptions:** Any pipeline error.

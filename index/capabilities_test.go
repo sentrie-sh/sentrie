@@ -27,26 +27,16 @@ policy pol {
   export decision of ok
 }`
 
-func (s *IndexTestSuite) mustParseCapabilities(src string) *capabilities.Capabilities {
-	c, err := capabilities.Parse([]byte(src))
-	s.Require().NoError(err)
-	return c
-}
-
-func (s *IndexTestSuite) TestCheckCapabilitiesNilGrantsEverything() {
+func (s *IndexTestSuite) TestCheckCapabilitiesNilAndUnrestrictedGrantsAllowEverything() {
 	idx := s.indexFromSource("caps.sentrie", capabilitiesTestPolicy)
 	s.NoError(idx.CheckCapabilities(s.T().Context(), nil))
-	s.NoError(idx.CheckCapabilities(s.T().Context(), s.mustParseCapabilities(`{"version": 1}`)))
+	s.NoError(idx.CheckCapabilities(s.T().Context(), &capabilities.Capabilities{Unrestricted: true}))
+	s.ErrorIs(idx.CheckCapabilities(s.T().Context(), &capabilities.Capabilities{}), xerr.ErrNotGranted, "an empty grant grants nothing")
 }
 
 func (s *IndexTestSuite) TestCheckCapabilitiesReportsEveryDenialWithSpan() {
 	idx := s.indexFromSource("caps.sentrie", capabilitiesTestPolicy)
-	grant := s.mustParseCapabilities(`{
-  "version": 1,
-  "builtins": [],
-  "modules": ["@sentrie/hash"],
-  "local_modules": false
-}`)
+	grant := &capabilities.Capabilities{Builtins: []string{}, Modules: []string{"@sentrie/hash"}, LocalModules: false}
 	err := idx.CheckCapabilities(s.T().Context(), grant)
 	s.Require().Error(err)
 	s.True(errors.Is(err, xerr.ErrNotGranted))
@@ -55,7 +45,7 @@ func (s *IndexTestSuite) TestCheckCapabilitiesReportsEveryDenialWithSpan() {
 	lines := strings.Split(err.Error(), "\n")
 	s.Require().Len(lines, 5, err.Error())
 	s.Contains(lines[0], `caps.sentrie:3:`)
-	s.Contains(lines[0], `builtin "now": not granted by the capabilities file`)
+	s.Contains(lines[0], `builtin "now": not granted by the runfile`)
 	s.Contains(lines[1], `caps.sentrie:4:`)
 	s.Contains(lines[1], `module "@sentrie/uuid"`)
 	s.Contains(lines[2], `caps.sentrie:6:`)
@@ -71,12 +61,7 @@ func (s *IndexTestSuite) TestCheckCapabilitiesReportsEveryDenialWithSpan() {
 
 func (s *IndexTestSuite) TestCheckCapabilitiesAllowsGrantedUses() {
 	idx := s.indexFromSource("caps.sentrie", capabilitiesTestPolicy)
-	grant := s.mustParseCapabilities(`{
-  "version": 1,
-  "builtins": ["now", "count"],
-  "modules": ["@sentrie/hash", "@sentrie/uuid"],
-  "local_modules": true
-}`)
+	grant := &capabilities.Capabilities{Builtins: []string{"now", "count"}, Modules: []string{"@sentrie/hash", "@sentrie/uuid"}, LocalModules: true}
 	s.NoError(idx.CheckCapabilities(s.T().Context(), grant))
 }
 
@@ -87,12 +72,12 @@ policy pol {
   rule ok = { yield size([1]) > 0 }
   export decision of ok
 }`)
-	err := idx.CheckCapabilities(s.T().Context(), s.mustParseCapabilities(`{"version": 1, "builtins": []}`))
+	err := idx.CheckCapabilities(s.T().Context(), &capabilities.Capabilities{Builtins: []string{}})
 	s.Require().Error(err)
 	s.Contains(err.Error(), `caps.sentrie:2:`)
 	s.Contains(err.Error(), `builtin "count"`)
 
 	ctx, cancel := context.WithCancel(s.T().Context())
 	cancel()
-	s.Error(idx.CheckCapabilities(ctx, s.mustParseCapabilities(`{"version": 1}`)))
+	s.Error(idx.CheckCapabilities(ctx, &capabilities.Capabilities{}))
 }

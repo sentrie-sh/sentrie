@@ -31,7 +31,7 @@ func (s *CmdTestSuite) execDecisionValue(dir, rule string, extra ...string) stri
 	s.T().Helper()
 	args := append([]string{"com/ids/pol/" + rule, "--pack-location", dir, "--output", "json"}, extra...)
 	var runErr error
-	out := s.captureStdout(func() { runErr = runExecCLI(s.T().Context(), args) })
+	out := s.captureStdout(func() { runErr = runExecDevCLI(s.T().Context(), args) })
 	s.Require().NoError(runErr, rule)
 
 	var results []struct {
@@ -79,7 +79,7 @@ func (s *CmdTestSuite) TestExecLargeIntegerFactsInTableOutput() {
 	dir := s.writeTestPack(exactIntegersCmdPolicy)
 	var runErr error
 	out := s.captureStdout(func() {
-		runErr = runExecCLI(s.T().Context(), []string{"com/ids/pol/echo", "--pack-location", dir,
+		runErr = runExecDevCLI(s.T().Context(), []string{"com/ids/pol/echo", "--pack-location", dir,
 			"--facts", `{"id": 9007199254740993, "other": 1}`})
 	})
 	s.Require().NoError(runErr)

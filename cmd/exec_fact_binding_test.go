@@ -32,7 +32,7 @@ func (s *CmdTestSuite) execRuleValue(rule string, args ...string) (string, strin
 	dir := s.writeTestPack(factBindingCmdPolicy)
 	var err error
 	out := s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), append([]string{"com/ex/pol/" + rule, "--pack-location", dir, "--output", "json"}, args...))
+		err = runExecDevCLI(s.T().Context(), append([]string{"com/ex/pol/" + rule, "--pack-location", dir, "--output", "json"}, args...))
 	})
 	if err != nil {
 		return "", out, err
@@ -71,7 +71,7 @@ func (s *CmdTestSuite) TestExecWronglyTypedFactIsAnError() {
 
 	dir := s.writeTestPack(factBindingCmdPolicy)
 	out = s.captureStdout(func() {
-		err = runExecCLI(s.T().Context(), []string{"com/ex/pol", "--pack-location", dir, "--facts", `{"user": "x"}`})
+		err = runExecDevCLI(s.T().Context(), []string{"com/ex/pol", "--pack-location", dir, "--facts", `{"user": "x"}`})
 	})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "fact 'user'")
@@ -99,7 +99,7 @@ policy importer {
 	for _, target := range []string{"com/ex/importer/viaImport", "com/ex/importer"} {
 		var err error
 		out := s.captureStdout(func() {
-			err = runExecCLI(s.T().Context(), []string{target, "--pack-location", dir})
+			err = runExecDevCLI(s.T().Context(), []string{target, "--pack-location", dir})
 		})
 		s.Require().Error(err, target)
 		s.Contains(err.Error(), "imported policy com/ex/target: fact 'n'", target)
@@ -128,7 +128,7 @@ policy importer {
 	for _, target := range []string{"com/ex/importer/viaImport", "com/ex/importer"} {
 		var err error
 		out := s.captureStdout(func() {
-			err = runExecCLI(s.T().Context(), []string{target, "--pack-location", dir})
+			err = runExecDevCLI(s.T().Context(), []string{target, "--pack-location", dir})
 		})
 		s.Require().Error(err, target)
 		s.Contains(err.Error(), "imported policy com/ex/target: required fact not found: req", target)

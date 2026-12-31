@@ -56,7 +56,7 @@ func (s *CmdTestSuite) TestValidateCmdAcceptsLetShadowingCachedOuterBinding() {
 			// lambda ("cannot marshal callable value"), on the base too.
 			var runErr error
 			out := s.captureStdout(func() {
-				runErr = runExecCLI(s.T().Context(), []string{"com/ex/pol/r", "--pack-location", dir})
+				runErr = runExecDevCLI(s.T().Context(), []string{"com/ex/pol/r", "--pack-location", dir})
 			})
 			s.Require().NoError(runErr)
 			s.Contains(out, "r: true", out)

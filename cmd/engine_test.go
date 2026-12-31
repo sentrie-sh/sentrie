@@ -79,7 +79,7 @@ func (s *CmdTestSuite) TestEngineCheckWiredIntoExecServeValidate() {
 	ctx := s.T().Context()
 	run := map[string]func([]string) error{
 		"exec": func(a []string) error {
-			return runExecCLI(ctx, append([]string{"com/ex/pol/ok"}, a...))
+			return runExecDevCLI(ctx, append([]string{"com/ex/pol/ok"}, a...))
 		},
 		"validate": func(a []string) error {
 			return runValidateCLI(ctx, a)
@@ -184,10 +184,10 @@ func (s *CmdTestSuite) TestBenchChecksEngine() {
 	s.T().Cleanup(func() { SetEngineVersion("") })
 	SetEngineVersion("0.0.4")
 	dir := s.writeEnginePack(">=0.0.5", engineTestPolicy)
-	err := runBenchCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
+	err := runBenchDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
 	s.Require().Error(err)
 	s.Contains(err.Error(), "(use --skip-engine-check to load it anyway)")
-	err = runBenchCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x", "--skip-engine-check"})
+	err = runBenchDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x", "--skip-engine-check"})
 	s.Require().NoError(err)
 }
 
@@ -195,7 +195,7 @@ func (s *CmdTestSuite) TestBenchEngineCheckCases() {
 	s.T().Cleanup(func() { SetEngineVersion("") })
 	ctx := s.T().Context()
 	bench := func(dir string) error {
-		return runBenchCLI(ctx, []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
+		return runBenchDevCLI(ctx, []string{"com/ex/pol/ok", "--pack-location", dir, "--benchtime", "1x"})
 	}
 	s.Run("satisfied", func() {
 		SetEngineVersion("0.0.5")
@@ -227,7 +227,7 @@ func (s *CmdTestSuite) TestBenchEngineCheckCases() {
 	}
 	s.Run("help lists the flag", func() {
 		out := s.captureStdout(func() {
-			s.Require().NoError(runBenchCLI(ctx, []string{"--help"}))
+			s.Require().NoError(runBenchDevCLI(ctx, []string{"--help"}))
 		})
 		s.Contains(out, "--skip-engine-check")
 	})

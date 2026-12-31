@@ -12,12 +12,6 @@ import (
 	"github.com/sentrie-sh/sentrie/xerr"
 )
 
-func (s *JSTestSuite) mustGrant(src string) *capabilities.Capabilities {
-	c, err := capabilities.Parse([]byte(src))
-	s.Require().NoError(err)
-	return c
-}
-
 func (s *JSTestSuite) newGrantTestRegistry() (*Registry, string) {
 	// Left unresolved on purpose: on macOS the temp dir sits behind a
 	// symlink, which nested relative requires must handle (#242).
@@ -43,7 +37,7 @@ func (s *JSTestSuite) TestRegistryNilGrantAllowsEverything() {
 
 func (s *JSTestSuite) TestRegistryRefusesUngrantedBuiltinModule() {
 	reg, packRoot := s.newGrantTestRegistry()
-	reg.SetCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/hash"]}`))
+	reg.SetCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/hash"}})
 
 	_, err := reg.LoadRequire(packRoot, "@sentrie/uuid")
 	s.Require().Error(err)
@@ -57,12 +51,12 @@ func (s *JSTestSuite) TestRegistryRefusesUngrantedBuiltinModule() {
 	_, err = reg.LoadRequire(packRoot, "@sentrie/hash")
 	s.Require().NoError(err)
 	_, err = reg.LoadRequire(packRoot, "./plain")
-	s.Require().NoError(err, "local modules stay granted when local_modules is absent")
+	s.Require().ErrorIs(err, xerr.ErrNotGranted, "local modules are denied when local_modules is absent")
 }
 
 func (s *JSTestSuite) TestRegistryRefusesLocalModulesWhenNotGranted() {
 	reg, packRoot := s.newGrantTestRegistry()
-	reg.SetCapabilities(s.mustGrant(`{"version": 1, "local_modules": false}`))
+	reg.SetCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/uuid"}})
 
 	for _, spec := range []string{"./plain", "@local/plain.ts", "/plain.ts"} {
 		_, err := reg.LoadRequire(packRoot, spec)
@@ -84,7 +78,7 @@ func (s *JSTestSuite) TestRegistryRefusesLocalModulesWhenNotGranted() {
 // require() inside a granted local module is held to the same grant.
 func (s *JSTestSuite) TestRequireInsideTypeScriptIsHeldToTheGrant() {
 	reg, packRoot := s.newGrantTestRegistry()
-	reg.SetCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/hash"], "local_modules": true}`))
+	reg.SetCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/hash"}, LocalModules: true})
 
 	ar := NewAliasRuntime(reg, packRoot)
 	_, err := ar.Require(s.T().Context(), packRoot, "./needs_uuid")
@@ -107,7 +101,7 @@ func (s *JSTestSuite) TestCheckUseRequiresScansLocalTypeScript() {
 	// Nil grant: nothing to check.
 	s.Require().NoError(reg.CheckUseRequires("./outer", nil, packRoot))
 
-	reg.SetCapabilities(s.mustGrant(`{"version": 1, "modules": ["@sentrie/hash"]}`))
+	reg.SetCapabilities(&capabilities.Capabilities{Modules: []string{"@sentrie/hash"}, LocalModules: true})
 	err := reg.CheckUseRequires("./needs_uuid", nil, packRoot)
 	s.Require().Error(err)
 	s.True(errors.Is(err, xerr.ErrNotGranted))

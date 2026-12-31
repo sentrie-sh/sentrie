@@ -216,6 +216,7 @@ graph TD
 - [[loader]] - pack discovery and program loading
 - [[pack]] - pack manifest model and permissions
 - [[parser]] - Pratt and recursive-descent parser
+- [[runfile]] - deployment runfile and operator settings
 - [[runtime]] - policy evaluation engine
 - [[runtime.js]] - embedded JavaScript subsystem
 - [[runtime.js.builtins]] - Go-backed JavaScript standard library

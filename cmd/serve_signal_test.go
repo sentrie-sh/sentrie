@@ -126,17 +126,23 @@ func (s *CmdTestSuite) TearDownSuite() {
 // port and returns once /health answers.
 func (s *CmdTestSuite) startServe(extraArgs ...string) *startedServe {
 	s.T().Helper()
+
+	packDir := filepath.Join(s.T().TempDir(), "pack")
+	s.Require().NoError(os.Mkdir(packDir, 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(packDir, "sentrie.pack.toml"), []byte(signalTestPack), 0o600))
+	s.Require().NoError(os.WriteFile(filepath.Join(packDir, "signal.sentrie"), []byte(signalTestPolicy), 0o600))
+
+	return s.startServePack(packDir, extraArgs...)
+}
+
+// startServePack is startServe for the pack in packDir.
+func (s *CmdTestSuite) startServePack(packDir string, extraArgs ...string) *startedServe {
+	s.T().Helper()
 	if runtime.GOOS == "windows" {
 		s.T().Skip("POSIX signals are not available on Windows")
 	}
 
 	bin := s.signalTestBinary()
-	tmp := s.T().TempDir()
-
-	packDir := filepath.Join(tmp, "pack")
-	s.Require().NoError(os.Mkdir(packDir, 0o755))
-	s.Require().NoError(os.WriteFile(filepath.Join(packDir, "sentrie.pack.toml"), []byte(signalTestPack), 0o600))
-	s.Require().NoError(os.WriteFile(filepath.Join(packDir, "signal.sentrie"), []byte(signalTestPolicy), 0o600))
 
 	// Reserve a free port, release it for the child to bind.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

@@ -118,13 +118,19 @@ curl -i -X POST http://localhost:7529/decision/sh/sentrie/example/user_access \
 
 ### Restrict What a Pack May Use
 
-Operators can limit the builtins and modules a pack may use with a capabilities file:
+A pack may use only the builtins, modules and environment variables that the operator grants in a runfile, `sentrie.run.toml`:
 
-```bash
-sentrie serve --capabilities caps.json
+```toml
+[capabilities]
+builtins = ["count"]
+modules = ["@sentrie/hash"]
 ```
 
-A pack that uses anything outside the grant fails to load, and the error names the offending source span. `exec` and `validate` take the same flag. See [`capabilities/FORMAT.md`](capabilities/FORMAT.md) for the file format.
+```bash
+sentrie serve --run sentrie.run.toml
+```
+
+Without a runfile nothing is granted. A pack that uses anything outside the grant fails to load, and the error names the offending source span. While developing, `--dev-capabilities` grants everything. `exec` and `bench` take the same flags, and `validate` takes `--run`. The example pack has a [sample runfile](example_pack/sentrie.run.toml). See [`runfile/FORMAT.md`](runfile/FORMAT.md) for the file format.
 
 ## Learn More
 

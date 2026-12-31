@@ -31,7 +31,7 @@ func (s *CmdTestSuite) execDecision(dir, rule, facts string) any {
 	s.T().Helper()
 	var runErr error
 	out := s.captureStdout(func() {
-		runErr = runExecCLI(s.T().Context(), []string{rule, "--pack-location", dir, "--output", "json", "--facts", facts})
+		runErr = runExecDevCLI(s.T().Context(), []string{rule, "--pack-location", dir, "--output", "json", "--facts", facts})
 	})
 	s.Require().NoError(runErr)
 	var parsed []struct {
@@ -253,7 +253,7 @@ func (s *CmdTestSuite) TestExecCmdUndeclaredPackDataNameIsNotVisible() {
 	})
 	var runErr error
 	s.captureStdout(func() {
-		runErr = runExecCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--output", "json"})
+		runErr = runExecDevCLI(s.T().Context(), []string{"com/ex/pol/ok", "--pack-location", dir, "--output", "json"})
 	})
 	s.Require().Error(runErr)
 	s.Contains(runErr.Error(), "roles")
