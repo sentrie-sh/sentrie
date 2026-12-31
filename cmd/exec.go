@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -74,10 +75,15 @@ type execCmdArgs struct {
 }
 
 // decodeFacts decodes the JSON object of facts that exec or bench was given.
-// source names it in errors.
+// source names it in the error of a number that is out of range.
 func decodeFacts(content []byte, source string) (map[string]any, error) {
-	facts, err := loader.DecodeFactsJSON(content)
-	if err != nil {
+	var facts map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber() // keep integers beyond 2^53 exact (#166)
+	if err := decoder.Decode(&facts); err != nil {
+		return nil, err
+	}
+	if err := box.CheckJSONNumbers(facts); err != nil {
 		return nil, fmt.Errorf("%s: %w", source, err)
 	}
 	return facts, nil

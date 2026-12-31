@@ -35,3 +35,6 @@
 - That also refuses invalid UTF-8 and content after the document in facts. The second was marked as provisional in a test since #115.
 - The decision endpoint matched `facts` in any case and merged several of them, so `"FACTS"` beside `"facts"` was the same trick one level up. A single one in any case still works, two are an error.
 - The endpoint says now what is wrong with the JSON, as the data listener does. The body is the caller's own.
+
+### 15:44 - The facts change moved out
+- At the user's request, reading facts with the rules of data has its own issue (#362), branch (`362-facts-like-data`) and PR (#363). It is reverted here. Its journal has the entry above too.

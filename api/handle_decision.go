@@ -6,49 +6,17 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
-	"github.com/sentrie-sh/sentrie/loader"
+	"github.com/sentrie-sh/sentrie/box"
 	"github.com/sentrie-sh/sentrie/runtime"
-	"github.com/sentrie-sh/sentrie/xerr"
 )
 
 // DecisionRequest represents the request body for rule execution
 type DecisionRequest struct {
 	Facts map[string]any `json:"facts"`
-}
-
-// decodeDecisionRequest reads a request with the rules that data has too. The name
-// "facts" may be in any case, as it always could, but only once: with "FACTS" beside
-// it, something in front of Sentrie may have looked at the other one.
-func decodeDecisionRequest(body []byte) (*DecisionRequest, error) {
-	var members map[string]jsontext.Value
-	if err := jsonv2.Unmarshal(body, &members); err != nil {
-		return nil, errors.New(xerr.Excerpt("invalid JSON: "+err.Error(), 500))
-	}
-	req := &DecisionRequest{}
-	found := false
-	for name, value := range members {
-		if !strings.EqualFold(name, "facts") {
-			continue
-		}
-		if found {
-			return nil, errors.New(`"facts" occurs twice, in different cases`)
-		}
-		found = true
-		facts, err := loader.DecodeFactsJSON(value)
-		if err != nil {
-			return nil, fmt.Errorf("facts: %w", err)
-		}
-		req.Facts = facts
-	}
-	return req, nil
 }
 
 // DecisionResponse represents the response from rule execution
@@ -123,18 +91,25 @@ func (api *HTTPAPI) handleDecision(w http.ResponseWriter, r *http.Request) {
 		api.writeBodyTooLarge(w, r)
 		return
 	}
-	content, err := io.ReadAll(r.Body)
-	if bodyTooLarge(err) {
+	var req DecisionRequest
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber() // keep integers beyond 2^53 exact (#166)
+	if err := dec.Decode(&req); err != nil {
+		if bodyTooLarge(err) {
+			api.writeBodyTooLarge(w, r)
+			return
+		}
+		api.writeErrorResponse(w, r, http.StatusBadRequest, "Invalid JSON", "The request body could not be parsed as valid JSON")
+		return
+	}
+	// Only an over-limit drain matters: any other read error (such as a client
+	// reset during trailing bytes) is ignored because the value is already decoded.
+	if err := api.drainBody(r); bodyTooLarge(err) {
 		api.writeBodyTooLarge(w, r)
 		return
 	}
-	if err != nil {
-		api.writeErrorResponse(w, r, http.StatusBadRequest, "Unreadable Request Body", errUnreadable.Error())
-		return
-	}
-	req, err := decodeDecisionRequest(content)
-	if err != nil {
-		api.writeErrorResponse(w, r, http.StatusBadRequest, "Invalid JSON", err.Error())
+	if err := box.CheckJSONNumbers(req.Facts); err != nil {
+		api.writeErrorResponse(w, r, http.StatusBadRequest, "Invalid JSON", "The request body contains a number outside the supported range")
 		return
 	}
 

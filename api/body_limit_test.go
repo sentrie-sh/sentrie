@@ -79,13 +79,12 @@ func (s *APITestSuite) TestBodyLimitZeroIsUnlimited() {
 	s.Equal(http.StatusOK, rec.Code, rec.Body.String())
 }
 
-// TestBodyLimitTrailingDataWithinLimitRejected: a body holds one JSON value, as a
-// dataset does (#361). White space after it is fine.
-func (s *APITestSuite) TestBodyLimitTrailingDataWithinLimitRejected() {
+// TestBodyLimitTrailingDataWithinLimitIgnored: PROVISIONAL (#115). Data after
+// the first JSON value is still ignored when the whole body fits the limit,
+// as it was before the limit existed.
+func (s *APITestSuite) TestBodyLimitTrailingDataWithinLimitIgnored() {
 	body := paddedFacts(0) + ` trailing garbage`
 	rec := s.postDecision(s.bodyLimitAPI(int64(len(body))+100), bodyLimitPath, body)
-	s.Equal(http.StatusBadRequest, rec.Code, rec.Body.String())
-	rec = s.postDecision(s.bodyLimitAPI(int64(len(body))+100), bodyLimitPath, paddedFacts(0)+" \r\n")
 	s.Equal(http.StatusOK, rec.Code, rec.Body.String())
 }
 

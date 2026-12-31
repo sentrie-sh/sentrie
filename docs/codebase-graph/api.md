@@ -21,7 +21,6 @@ The network-facing façade over the policy engine. It translates HTTP requests i
 | `api` | `CALLS` | [[index.status]] | The deep health check reads `Index.Status()`. |
 | `api` | `READS_FROM` | [[runtime.trace]] | `ExecutorOutput` carries the trace tree, which is serialised into responses. |
 | `api` | `CALLS` | [[ports]] | The data listener passes each write to its bind. |
-| `api` | `CALLS` | [[loader]] | `DecodeFactsJSON` for the facts of a request. |
 | [[cmd]] | `CALLS` | `api` | `serve` constructs the HTTP API and starts it. |
 
 ## 3. Interface Contracts & Public Surface
